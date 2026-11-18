@@ -243,7 +243,8 @@ class ListRegisters extends ListRecords
         bool $includeDestinationCities = true,
     ): Builder {
         $deadlineAlertDate = today('America/Sao_Paulo')->toDateString();
-        $hasActiveColorFilter = false;
+        $hasActiveOperationalColorFilter = false;
+        $hasActiveCargoFormationColorFilter = false;
 
         foreach (RegisterResource::SPREADSHEET_COLUMN_COLOR_ATTRIBUTES as $column => $attribute) {
             $color = $this->columnFilters[$attribute] ?? null;
@@ -258,7 +259,11 @@ class ListRegisters extends ListRecords
                 continue;
             }
 
-            $hasActiveColorFilter = true;
+            if ($color === 'red' && in_array($attribute, ['vehicle_model_color', 'origin_city_color'], true)) {
+                $hasActiveCargoFormationColorFilter = true;
+            } else {
+                $hasActiveOperationalColorFilter = true;
+            }
 
             $deadlineAttribute = RegisterResource::SPREADSHEET_DEADLINE_COLOR_ATTRIBUTES[$attribute] ?? null;
 
@@ -331,8 +336,13 @@ class ListRegisters extends ListRecords
             }
         }
 
-        if ($hasActiveColorFilter || $hasActiveCityFilter) {
+        if ($hasActiveOperationalColorFilter || $hasActiveCityFilter) {
             $query->whereIn('status', self::OPERATIONAL_FILTER_STATUSES);
+        } elseif ($hasActiveCargoFormationColorFilter) {
+            $query->whereIn('status', [
+                ...self::OPERATIONAL_FILTER_STATUSES,
+                RegisterStatusEnum::ANALYSIS->value,
+            ]);
         }
 
         $status = $this->columnFilters['status'] ?? null;

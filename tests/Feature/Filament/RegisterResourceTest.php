@@ -660,6 +660,94 @@ class RegisterResourceTest extends TestCase
         }
     }
 
+    public function test_cargo_formation_color_filters_include_analysis_in_records_and_exports(): void
+    {
+        $matching = collect();
+        $excluded = collect();
+        $cargoColors = ['vehicle_model_color' => 'red', 'origin_city_color' => 'red'];
+
+        foreach (['pending', 'available', 'collected', 'pending daily rates', 'analysis'] as $status) {
+            $matching->push(Register::factory()->create([...$cargoColors, 'status' => $status]));
+        }
+
+        foreach (['paid', 'delivered', 'cancelled', 'invoiced'] as $status) {
+            $excluded->push(Register::factory()->create([...$cargoColors, 'status' => $status]));
+        }
+
+        $excluded->push(Register::factory()->create(['status' => 'analysis']));
+
+        foreach ([
+            ['vehicle_model_color' => 'red'],
+            ['origin_city_color' => 'red'],
+            $cargoColors,
+        ] as $filters) {
+            $component = Livewire::test(ListRegisters::class)
+                ->set('columnFilters', $filters)
+                ->assertCanSeeTableRecords($matching->all())
+                ->assertCanNotSeeTableRecords($excluded->all());
+
+            $this->assertEqualsCanonicalizing(
+                $matching->pluck('id')->all(),
+                $component->instance()->getTableQueryForExport()->pluck('registers.id')->all(),
+            );
+        }
+    }
+
+    public function test_cargo_formation_color_filters_preserve_other_operational_filter_restrictions(): void
+    {
+        $attributes = [
+            'vehicle_model_color' => 'red',
+            'origin_city_color' => 'red',
+            'vehicle_plate_color' => 'blue',
+            'destination_city_color' => 'red',
+            'deadline_withdraw_color' => 'red',
+            'deadline_delivery_color' => 'red',
+        ];
+        $operational = Register::factory()->create($attributes);
+        $analysis = Register::factory()->create([...$attributes, 'status' => 'analysis']);
+        $cargoFilters = ['vehicle_model_color' => 'red', 'origin_city_color' => 'red'];
+
+        foreach ([
+            ['vehicle_plate_color' => 'blue'],
+            ['destination_city_color' => 'red'],
+            ['deadline_withdraw_color' => 'red'],
+            ['deadline_delivery_color' => 'red'],
+            ['origin_cities' => [$operational->origin_city]],
+            ['destination_cities' => [$operational->destination_city]],
+        ] as $filters) {
+            $component = Livewire::test(ListRegisters::class)
+                ->set('columnFilters', [...$cargoFilters, ...$filters])
+                ->assertCanSeeTableRecords([$operational])
+                ->assertCanNotSeeTableRecords([$analysis]);
+
+            $this->assertSame(
+                [$operational->id],
+                $component->instance()->getTableQueryForExport()->pluck('registers.id')->all(),
+            );
+
+            $component->set('columnFilters', $cargoFilters)
+                ->assertCanSeeTableRecords([$operational, $analysis]);
+        }
+    }
+
+    public function test_automatic_cargo_color_filters_still_exclude_analysis(): void
+    {
+        $unmarked = Register::factory()->create(['status' => 'analysis']);
+        $legacyBlack = Register::factory()->create([
+            'status' => 'analysis',
+            'vehicle_model_color' => 'black',
+            'origin_city_color' => 'black',
+        ]);
+
+        foreach (['vehicle_model_color', 'origin_city_color'] as $attribute) {
+            $component = Livewire::test(ListRegisters::class)
+                ->set('columnFilters', [$attribute => 'automatic'])
+                ->assertCanNotSeeTableRecords([$unmarked, $legacyBlack]);
+
+            $this->assertEmpty($component->instance()->getTableQueryForExport()->pluck('registers.id')->all());
+        }
+    }
+
     public function test_city_filters_scope_matching_rows_to_the_four_operational_statuses(): void
     {
         $pendingOrigin = Register::factory()->create(['status' => 'pending', 'origin_city' => 'Ourinhos']);
@@ -1647,6 +1735,26 @@ class RegisterResourceTest extends TestCase
         $batch = CteEmissionBatch::query()->sole();
         $this->assertSame(2, $batch->documents()->count());
         $this->assertNull($batch->documents()->first()->replaced_document_id);
+    }
+
+    public function test_cargo_formation_selection_includes_analysis_when_creating_a_cte_batch(): void
+    {
+        $cargoColors = ['vehicle_model_color' => 'red', 'origin_city_color' => 'red'];
+        $operational = Register::factory()->create($cargoColors);
+        $analysis = Register::factory()->create([...$cargoColors, 'status' => 'analysis']);
+        $registers = collect([$operational, $analysis]);
+
+        Livewire::test(ListRegisters::class)
+            ->set('columnFilters', $cargoColors)
+            ->assertCanSeeTableRecords($registers->all())
+            ->callTableBulkAction('createCteEmissionBatch', $registers, ['execution_mode' => 'dry_run'])
+            ->assertHasNoTableBulkActionErrors()
+            ->assertNotified('Lote de CT-e criado');
+
+        $this->assertEqualsCanonicalizing(
+            $registers->pluck('id')->all(),
+            CteEmissionBatch::query()->sole()->documents()->pluck('register_id')->all(),
+        );
     }
 
     public function test_the_cte_batch_action_explains_invalid_records_without_losing_the_selection(): void
