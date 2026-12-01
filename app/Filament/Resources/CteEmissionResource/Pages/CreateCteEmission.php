@@ -69,7 +69,7 @@ class CreateCteEmission extends CreateRecord
                             ->required()
                             ->storeFiles(false)
                             ->preserveFilenames()
-                            ->acceptedFileTypes(['application/xml', 'text/xml', 'application/octet-stream'])
+                            ->acceptedFileTypes(['application/xml', 'text/xml', 'text/plain', 'application/octet-stream'])
                             ->rules(['extensions:xml'])
                             ->maxSize($maximumFileSizeKilobytes)
                             ->maxFiles((int) config('dfe.nfe_xml_max_files_per_import'))

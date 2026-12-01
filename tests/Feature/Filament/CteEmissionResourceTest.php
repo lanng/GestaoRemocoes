@@ -20,12 +20,14 @@ use App\Services\Cte\QueueCteDocumentEmission;
 use App\Services\Dfe\DfeDocumentStore;
 use DomainException;
 use Filament\Facades\Filament;
+use finfo;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class CteEmissionResourceTest extends TestCase
@@ -295,11 +297,23 @@ class CteEmissionResourceTest extends TestCase
         Queue::assertNothingPushed();
     }
 
-    public function test_avulso_form_saves_a_draft_from_a_manual_key_and_uploaded_xml_without_queueing_it(): void
+    #[DataProvider('nfeXmlUploadFormats')]
+    public function test_avulso_form_saves_a_draft_from_a_manual_key_and_uploaded_xml_without_queueing_it(bool $withXmlDeclaration, string $expectedMimeType): void
     {
         Queue::fake();
         City::factory()->create(['ibge_code' => '3504008', 'name' => 'Assis', 'state' => 'SP']);
         City::factory()->create(['ibge_code' => '3523107', 'name' => 'Itaquaquecetuba', 'state' => 'SP']);
+        $xml = (string) file_get_contents(__DIR__.'/../../Fixtures/Dfe/Nfe/nfe-delivery-002.xml');
+
+        if (! $withXmlDeclaration) {
+            $xml = ltrim(str_replace('<?xml version="1.0" encoding="UTF-8"?>', '', $xml));
+        }
+
+        $upload = UploadedFile::fake()->createWithContent('second-nfe.xml', $xml);
+        $detectedMimeType = (new finfo(FILEINFO_MIME_TYPE))->file($upload->getPathname());
+        $this->assertSame($expectedMimeType, $detectedMimeType);
+        $upload->mimeType($detectedMimeType);
+
         $formData = $this->generalCargoFormData();
         $measurement = $formData['cargo']['measurements']['peso'];
         $component = $formData['freight']['components']['frete'];
@@ -307,10 +321,7 @@ class CteEmissionResourceTest extends TestCase
 
         $page = Livewire::test(CreateAvulsoCteEmission::class)
             ->fillForm($formData)
-            ->set('data.nfe_xmls', [UploadedFile::fake()->createWithContent(
-                'second-nfe.xml',
-                (string) file_get_contents(__DIR__.'/../../Fixtures/Dfe/Nfe/nfe-delivery-002.xml'),
-            )]);
+            ->set('data.nfe_xmls', [$upload]);
         $measurementKey = array_key_first($page->get('data.cargo.measurements'));
         $componentKey = array_key_first($page->get('data.freight.components'));
 
@@ -334,6 +345,7 @@ class CteEmissionResourceTest extends TestCase
         $uploadedNfe = $document->nfeDocuments->firstWhere('access_key', '35261011111111111111550010000000021000000027');
         $this->assertNotNull($uploadedNfe?->xml_path);
         Storage::disk('dfe')->assertExists($uploadedNfe->xml_path);
+        $this->assertSame($xml, Storage::disk('dfe')->get($uploadedNfe->xml_path));
         $page->assertRedirect(CteEmissionResource::getUrl('view', ['record' => $document]));
         Queue::assertNothingPushed();
     }
@@ -587,18 +599,26 @@ class CteEmissionResourceTest extends TestCase
         $this->assertSame([], Storage::disk($temporaryDisk)->allFiles('livewire-tmp'));
     }
 
-    public function test_create_page_can_save_and_queue_a_cte_for_emission(): void
+    #[DataProvider('nfeXmlUploadFormats')]
+    public function test_create_page_can_save_and_queue_a_cte_for_emission(bool $withXmlDeclaration, string $expectedMimeType): void
     {
         Queue::fake();
         $temporaryDisk = config('livewire.temporary_file_upload.disk');
         Storage::fake($temporaryDisk);
+        $xml = (string) file_get_contents(__DIR__.'/../../Fixtures/Dfe/Nfe/nfe-delivery-001.xml');
+
+        if (! $withXmlDeclaration) {
+            $xml = ltrim(str_replace('<?xml version="1.0" encoding="UTF-8"?>', '', $xml));
+        }
+
+        $upload = UploadedFile::fake()->createWithContent('entrada.xml', $xml);
+        $detectedMimeType = (new finfo(FILEINFO_MIME_TYPE))->file($upload->getPathname());
+        $this->assertSame($expectedMimeType, $detectedMimeType);
+        $upload->mimeType($detectedMimeType);
 
         $page = Livewire::test(CreateCteEmission::class)
             ->assertSee('Salvar e enfileirar emissão')
-            ->set('data.nfe_xmls', [UploadedFile::fake()->createWithContent(
-                'entrada.xml',
-                (string) file_get_contents(__DIR__.'/../../Fixtures/Dfe/Nfe/nfe-delivery-001.xml'),
-            )])
+            ->set('data.nfe_xmls', [$upload])
             ->fillForm([
                 'freight_value' => '450.00',
                 'delivery_date' => '2026-10-10',
@@ -611,8 +631,54 @@ class CteEmissionResourceTest extends TestCase
         $document = CteDocument::query()->sole();
 
         $this->assertSame(CteDocumentStatusEnum::QUEUED, $document->status);
+        $this->assertSame($xml, Storage::disk('dfe')->get($document->nfeDocuments()->sole()->xml_path));
         $page->assertRedirect(CteEmissionResource::getUrl('view', ['record' => $document]));
         Queue::assertPushed(EmitCteDirectJob::class, fn (EmitCteDirectJob $job): bool => $job->cteDocumentId === $document->id);
+    }
+
+    public function test_create_page_rejects_plain_text_disguised_as_nfe_xml(): void
+    {
+        Queue::fake();
+
+        Livewire::test(CreateCteEmission::class)
+            ->set('data.nfe_xmls', [UploadedFile::fake()->createWithContent(
+                'entrada.xml',
+                'Este texto não é um XML de NF-e.',
+            )->mimeType('text/plain')])
+            ->fillForm([
+                'freight_value' => '450.00',
+                'delivery_date' => '2026-10-10',
+            ])
+            ->call('createAndQueue')
+            ->assertHasFormErrors(['nfe_xmls' => 'Não foi possível ler o XML da NF-e entrada.xml.']);
+
+        $this->assertDatabaseCount('cte_documents', 0);
+        $this->assertDatabaseCount('cte_document_nfes', 0);
+        Storage::disk('dfe')->assertDirectoryEmpty('nfe');
+        Queue::assertNothingPushed();
+    }
+
+    public function test_create_page_rejects_nfe_xml_with_a_non_xml_extension(): void
+    {
+        Queue::fake();
+
+        Livewire::test(CreateCteEmission::class)
+            ->set('data.nfe_xmls', [UploadedFile::fake()->createWithContent(
+                'entrada.txt',
+                (string) file_get_contents(__DIR__.'/../../Fixtures/Dfe/Nfe/nfe-delivery-001.xml'),
+            )->mimeType('text/xml')])
+            ->fillForm([
+                'freight_value' => '450.00',
+                'delivery_date' => '2026-10-10',
+            ])
+            ->call('createAndQueue')
+            ->assertHasFormErrors(['nfe_xmls'])
+            ->assertSee('deve ter uma das seguintes extensões: xml');
+
+        $this->assertDatabaseCount('cte_documents', 0);
+        $this->assertDatabaseCount('cte_document_nfes', 0);
+        Storage::disk('dfe')->assertDirectoryEmpty('nfe');
+        Queue::assertNothingPushed();
     }
 
     public function test_create_page_keeps_the_draft_when_emission_cannot_be_queued(): void
@@ -915,6 +981,15 @@ class CteEmissionResourceTest extends TestCase
         $this->assertNotNull($document->pdf_path);
         Storage::disk('dfe')->assertExists($document->pdf_path);
         $this->assertStringStartsWith('%PDF', (string) Storage::disk('dfe')->get($document->pdf_path));
+    }
+
+    /** @return array<string, array{bool, string}> */
+    public static function nfeXmlUploadFormats(): array
+    {
+        return [
+            'with XML declaration' => [true, 'text/xml'],
+            'without XML declaration' => [false, 'text/plain'],
+        ];
     }
 
     /** @return array<string, mixed> */
