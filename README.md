@@ -2,7 +2,7 @@
 
 [Português (Brasil)](README-PT.md)
 
-CopartRemocoes is an operational web application for coordinating total-loss vehicle removals between insurance orders and transport operations. It remains in operational use and is hosted on a VPS.
+GestaoRemocoes is an operational web application for coordinating total-loss vehicle removals between insurance orders and transport operations. It remains in operational use and is hosted on a VPS.
 
 ## Business workflow
 
@@ -30,8 +30,8 @@ When an insurer declares a vehicle a total loss, its removal order starts a work
 Requirements: PHP 8.2+, Composer, Node.js (22+ recommended), and Poppler for PDF text extraction. On Debian/Ubuntu, install Poppler with `sudo apt install poppler-utils`; on macOS, use `brew install poppler`. On Windows, the same dependency can be installed in WSL.
 
 ```bash
-git clone https://github.com/lanng/CopartRemocoes.git
-cd CopartRemocoes
+git clone https://github.com/lanng/GestaoRemocoes.git
+cd GestaoRemocoes
 composer install
 npm ci
 cp .env.example .env
