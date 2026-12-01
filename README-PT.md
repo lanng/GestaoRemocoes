@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-CopartRemocoes é uma aplicação web operacional que coordena remoções de veículos com perda total entre pedidos de seguradoras e operações de transporte. O sistema continua em uso operacional e está hospedado em um VPS.
+GestaoRemocoes é uma aplicação web operacional que coordena remoções de veículos com perda total entre pedidos de seguradoras e operações de transporte. O sistema continua em uso operacional e está hospedado em um VPS.
 
 ## Fluxo de negócio
 
@@ -30,8 +30,8 @@ Quando uma seguradora declara perda total de um veículo, o pedido de remoção 
 Requisitos: PHP 8.2+, Composer, Node.js (22+ recomendado) e Poppler para extração de texto dos PDFs. No Debian/Ubuntu, instale o Poppler com `sudo apt install poppler-utils`; no macOS, use `brew install poppler`. No Windows, a dependência pode ser instalada no WSL.
 
 ```bash
-git clone https://github.com/lanng/CopartRemocoes.git
-cd CopartRemocoes
+git clone https://github.com/lanng/GestaoRemocoes.git
+cd GestaoRemocoes
 composer install
 npm ci
 cp .env.example .env
