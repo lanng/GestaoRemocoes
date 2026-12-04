@@ -161,7 +161,37 @@ class ConsolidateAlcoholNfesTest extends TestCase
         $nfe['products'][0]['ncm'] = '22071010';
 
         $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('não possui NCM de álcool compatível com a configuração');
         app(ConsolidateAlcoholNfes::class)->handle([$nfe]);
+    }
+
+    public function test_accepts_alcohol_nfe_without_comb_cprod_anp(): void
+    {
+        $path = base_path('tests/Fixtures/Dfe/Nfe/nfe-recipient-001.xml');
+        $xmlWithoutComb = preg_replace('/<comb>.*?<\/comb>/s', '', (string) file_get_contents($path));
+        $nfe = app(ImportNfeXml::class)->handle((string) $xmlWithoutComb, 'remessa-sem-anp.xml');
+
+        $totals = app(ConsolidateAlcoholNfes::class)->handle([$nfe]);
+
+        $this->assertSame('3000.00', $totals['cargo_value']);
+        $this->assertSame('300.0000', $totals['cargo_liters']);
+        $this->assertCount(1, $totals['products']);
+        $this->assertSame('22071090', $totals['products'][0]['ncm']);
+        $this->assertSame('', $totals['products'][0]['anp']);
+    }
+
+    public function test_rejects_mixing_nfes_with_different_cprod_anp_values(): void
+    {
+        $base = base_path('tests/Fixtures/Dfe/Nfe/');
+        $importer = app(ImportNfeXml::class);
+        $first = $importer->handle((string) file_get_contents($base.'nfe-delivery-001.xml'), 'with-anp.xml');
+        $second = $importer->handle((string) file_get_contents($base.'nfe-delivery-002.xml'), 'without-anp.xml');
+        $second['products'][0]['anp'] = '';
+
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('código ANP');
+
+        app(ConsolidateAlcoholNfes::class)->handle([$first, $second]);
     }
 
     public function test_rejects_totals_with_precision_beyond_the_supported_units(): void

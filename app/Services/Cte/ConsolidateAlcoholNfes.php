@@ -300,9 +300,9 @@ class ConsolidateAlcoholNfes
         $anp = preg_replace('/\D/', '', (string) ($product['anp'] ?? '')) ?: '';
         $alcoholNcm = preg_replace('/\D/', '', (string) config('dfe.mdfe.ncm_tank_alcohol', '2207.10.90')) ?: '';
 
-        if ($ncm !== $alcoholNcm || $anp === '') {
+        if ($ncm !== $alcoholNcm) {
             $filename = (string) ($document['source_filename'] ?? $document['access_key'] ?? 'NF-e');
-            throw new DomainException("A NF-e {$filename} não possui NCM e cProdANP de álcool compatíveis com a configuração.");
+            throw new DomainException("A NF-e {$filename} não possui NCM de álcool compatível com a configuração.");
         }
 
         $productIdentity = $this->normalize((string) ($product['name'] ?? ''));
