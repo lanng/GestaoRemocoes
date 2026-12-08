@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Services\Cte;
 
+use App\Models\City;
 use App\Models\Company;
 use App\Models\CteDocument;
 use App\Services\Cte\ResolveCteSnapshot;
@@ -84,6 +85,25 @@ class ResolveCteSnapshotTest extends TestCase
 
         $this->assertSame('3548906', $snapshot['origin']['ibge']);
         $this->assertSame('São Carlos', $snapshot['origin']['name']);
+    }
+
+    public function test_resolves_cities_with_accent_on_the_first_letter_without_alias(): void
+    {
+        City::query()->create([
+            'ibge_code' => '3501301',
+            'name' => 'Álvares Machado',
+            'state' => 'SP',
+        ]);
+
+        $document = CteDocument::factory()->create([
+            'snapshot' => $this->v1Snapshot('ALVARES MACHADO', 'Itaquaquecetuba'),
+        ]);
+
+        $snapshot = app(ResolveCteSnapshot::class)->handle($document);
+
+        $this->assertSame('3501301', $snapshot['origin']['ibge']);
+        $this->assertSame('Álvares Machado', $snapshot['origin']['name']);
+        $this->assertSame('SP', $snapshot['origin']['uf']);
     }
 
     public function test_passes_a_v2_snapshot_through_untouched(): void

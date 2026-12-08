@@ -31,6 +31,9 @@ class ResolveCteSnapshot
 
     private ?Collection $aliases = null;
 
+    /** @var array<string, list<City>>|null */
+    private ?array $citiesByNormalizedName = null;
+
     private array $resolvedCities = [];
 
     public function __construct(private AssertCteNfeOriginalsArchived $assertNfeOriginalsArchived) {}
@@ -123,14 +126,7 @@ class ResolveCteSnapshot
         }
 
         $canonical = (string) (config('dfe.city_aliases')[$this->normalize($rawName)] ?? $rawName);
-
-        // Prefixo de UMA letra: nomes com acento na 2ª+ letra ("São Carlos")
-        // não casam com like de prefixo maior em maiúsculas sem acento; a
-        // comparação exata é feita normalizada em PHP abaixo.
-        $candidates = City::query()
-            ->whereLike('name', mb_substr($canonical, 0, 1).'%')
-            ->get()
-            ->filter(fn (City $city): bool => $this->normalize($city->name) === $this->normalize($canonical));
+        $candidates = collect($this->citiesByNormalizedName()[$this->normalize($canonical)] ?? []);
 
         if ($candidates->isEmpty()) {
             throw new DomainException("Cidade de {$role} \"{$rawName}\" não encontrada na base IBGE local (cities). Rode ciot:seed-cities ou ajuste dfe.city_aliases.");
@@ -248,6 +244,24 @@ class ResolveCteSnapshot
     protected function normalize(string $value): string
     {
         return CompanyFiscalAlias::normalize($value);
+    }
+
+    /**
+     * @return array<string, list<City>>
+     */
+    private function citiesByNormalizedName(): array
+    {
+        if ($this->citiesByNormalizedName !== null) {
+            return $this->citiesByNormalizedName;
+        }
+
+        $indexed = [];
+
+        foreach (City::query()->get(['id', 'ibge_code', 'name', 'state']) as $city) {
+            $indexed[$this->normalize($city->name)][] = $city;
+        }
+
+        return $this->citiesByNormalizedName = $indexed;
     }
 
     private function activeCompanies(): Collection
