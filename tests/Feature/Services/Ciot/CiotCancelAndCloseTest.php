@@ -243,6 +243,46 @@ class CiotCancelAndCloseTest extends TestCase
         $this->assertSame('T98000002282767', $ciot->response['encerramento']['Protocolo']);
     }
 
+    public function test_reconciles_ciot_as_closed_when_antt_returns_already_closed_251(): void
+    {
+        $ciot = Ciot::factory()->issued()->create([
+            'response' => [
+                'ultima_tentativa_encerramento' => [
+                    'resultado' => 'inconclusivo',
+                    'http_status' => 503,
+                ],
+            ],
+        ]);
+        $mdfe = MdfeDocument::factory()->create();
+        DfeDocumentReservation::query()->create([
+            'resource_type' => 'ciot',
+            'resource_id' => $ciot->id,
+            'mdfe_document_id' => $mdfe->id,
+        ]);
+
+        Http::fake([
+            'https://antt-hml.test/pefServices/api/EncerramentoOperacaoTransporte' => Http::response([
+                'CodigoIdentificacaoOperacao' => $ciot->fullNumber(),
+                'DataEncerramento' => null,
+                'Codigo' => '251',
+                'Mensagem' => '["Rejeição: Operação de Transporte já está encerrada."]',
+                'Protocolo' => 'N98000001061570',
+            ], 200),
+        ]);
+
+        $ciot = app(CloseCiot::class)->handle($ciot);
+
+        $this->assertSame(CiotStatusEnum::CLOSED, $ciot->status);
+        $this->assertNotNull($ciot->closed_at);
+        $this->assertArrayNotHasKey('ultima_tentativa_encerramento', $ciot->response);
+        $this->assertSame('251', $ciot->response['encerramento']['Codigo']);
+        $this->assertSame('N98000001061570', $ciot->response['encerramento']['Protocolo']);
+        $this->assertDatabaseMissing('dfe_document_reservations', [
+            'resource_type' => 'ciot',
+            'resource_id' => $ciot->id,
+        ]);
+    }
+
     public function test_refuses_to_close_a_ciot_that_is_not_issued(): void
     {
         $ciot = Ciot::factory()->create([

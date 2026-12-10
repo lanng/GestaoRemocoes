@@ -40,7 +40,9 @@ class CloseCiot
             throw $exception;
         }
 
-        if (! $response->isSuccess() || blank($response->dataEncerramento())) {
+        $alreadyClosedOnAntt = $response->isAlreadyClosed();
+
+        if (! $alreadyClosedOnAntt && (! $response->isSuccess() || blank($response->dataEncerramento()))) {
             $exception = new AnttCiotException(
                 sprintf('Encerramento rejeitado pela ANTT (código %s): %s', $response->codigo() ?? '?', $response->mensagem()),
                 codigo: $response->codigo(),

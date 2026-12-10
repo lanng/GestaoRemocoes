@@ -93,6 +93,16 @@ class AnttCiotResponse
     }
 
     /**
+     * Código 251 da ANTT: "Operação de Transporte já está encerrada." — ocorre
+     * quando uma tentativa anterior efetivou o encerramento na ANTT mas falhou
+     * antes de devolver a resposta ao sistema.
+     */
+    public function isAlreadyClosed(): bool
+    {
+        return $this->codigo() === '251';
+    }
+
+    /**
      * Número do CIOT como veio na resposta: `dados.ciot`, `Dados.CIOT` ou os campos
      * canônicos do DCS (`CodigoIdentificacaoOperacao` + `CodigoVerificador`).
      */
