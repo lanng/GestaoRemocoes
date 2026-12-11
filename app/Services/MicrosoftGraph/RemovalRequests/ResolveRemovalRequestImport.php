@@ -2,6 +2,8 @@
 
 namespace App\Services\MicrosoftGraph\RemovalRequests;
 
+use App\Enums\CompanyEnum;
+use App\Enums\RegisterStatusEnum;
 use App\Models\IntegrationInboxItem;
 use App\Models\Register;
 use App\Models\User;
@@ -28,6 +30,7 @@ class ResolveRemovalRequestImport
 
     public function __construct(
         private readonly RemovalRequestPdfStorage $storage,
+        private readonly RemovalRequestNormalizer $normalizer,
     ) {}
 
     /**
@@ -136,19 +139,156 @@ class ResolveRemovalRequestImport
 
     public function acknowledge(IntegrationInboxItem $item, User $user): IntegrationInboxItem
     {
-        $item->refresh();
+        $candidatePath = DB::transaction(function () use ($item, $user): ?string {
+            $lockedItem = IntegrationInboxItem::query()->lockForUpdate()->findOrFail($item->id);
 
-        if ($item->message_type !== 'removal_request' || $item->status !== 'alert') {
-            throw new DomainException('Somente alertas de importação podem ser reconhecidos.');
+            if ($lockedItem->message_type !== 'removal_request'
+                || ! in_array($lockedItem->status, ['alert', 'pending'], true)
+                || $lockedItem->resolved_at !== null) {
+                throw new DomainException('Somente alertas ou pendências abertas de importação podem ser reconhecidos.');
+            }
+
+            $candidatePath = $lockedItem->candidate_pdf_path;
+
+            $lockedItem->forceFill([
+                'status' => 'processed',
+                'candidate_pdf_path' => null,
+                'candidate_pdf_sha256' => null,
+                'resolved_by' => $user->id,
+                'resolved_at' => now(),
+                'acknowledged_by' => $lockedItem->acknowledged_by ?? $user->id,
+                'acknowledged_at' => $lockedItem->acknowledged_at ?? now(),
+            ])->save();
+
+            return $candidatePath;
+        });
+
+        if ($candidatePath !== null) {
+            $this->deleteAfterResolution($item, $candidatePath);
         }
 
-        $item->forceFill([
-            'status' => 'processed',
-            'resolved_by' => $user->id,
-            'resolved_at' => now(),
-        ])->save();
-
         return $item->refresh();
+    }
+
+    /** @return array<string, mixed> */
+    public function prefillData(IntegrationInboxItem $item): array
+    {
+        $data = is_array($item->extracted_data) ? $item->extracted_data : [];
+        $subject = is_array($data['subject'] ?? null) ? $data['subject'] : [];
+        $body = is_array($data['body'] ?? null) ? $data['body'] : [];
+        $pdf = is_array($data['pdf'] ?? null) ? $data['pdf'] : [];
+
+        $destinationCity = $body['destination_city'] ?? $pdf['destination_city'] ?? null;
+
+        if (is_string($destinationCity)) {
+            $destinationCity = preg_replace('/\s+-\s+[A-Z]{2}\s*$/iu', '', $destinationCity) ?: $destinationCity;
+        }
+
+        $phones = is_array($pdf['origin_phones'] ?? null)
+            ? array_values(array_filter(array_map(
+                fn (mixed $phone): ?string => is_scalar($phone) ? $this->normalizer->text((string) $phone) : null,
+                $pdf['origin_phones'],
+            )))
+            : [];
+
+        return [
+            'vehicle_id' => $this->normalizer->identifier($body['vehicle_id'] ?? $pdf['vehicle_id'] ?? $subject['vehicle_id'] ?? $item->extracted_vehicle_id),
+            'vehicle_plate' => $this->normalizer->plate($pdf['vehicle_plate'] ?? $subject['vehicle_plate'] ?? $item->extracted_vehicle_plate),
+            'vehicle_model' => $this->normalizer->text($pdf['vehicle_model'] ?? null),
+            'origin_city' => $this->normalizer->text($pdf['origin_city'] ?? null),
+            'destination_city' => $this->normalizer->text(is_string($destinationCity) ? $destinationCity : null),
+            'deadline_withdraw' => $this->normalizer->date($body['deadline_withdraw'] ?? $pdf['deadline_withdraw'] ?? null),
+            'deadline_delivery' => $this->normalizer->date($body['deadline_delivery'] ?? $pdf['deadline_delivery'] ?? null),
+            'value' => $this->normalizer->decimal($body['value'] ?? null),
+            'insurance' => $this->normalizer->insurance($subject['insurance'] ?? $body['insurance'] ?? $pdf['insurance'] ?? null),
+            'fipe_value' => $this->normalizer->decimal($body['fipe_value'] ?? null),
+            'payment_code' => $this->normalizer->identifier($body['payment_code'] ?? null),
+            'notes' => $phones === [] ? null : 'Telefones Origem: '.implode(' / ', $phones),
+        ];
+    }
+
+    /** @param array<string, mixed> $input */
+    public function createFromPending(
+        IntegrationInboxItem $item,
+        User $user,
+        array $input,
+    ): IntegrationInboxItem {
+        return DB::transaction(function () use ($item, $user, $input): IntegrationInboxItem {
+            $lockedItem = IntegrationInboxItem::query()->lockForUpdate()->findOrFail($item->id);
+
+            if ($lockedItem->message_type !== 'removal_request'
+                || $lockedItem->status !== 'pending'
+                || $lockedItem->register_id !== null) {
+                throw new DomainException('Somente importações pendentes sem registro associado podem ser concluídas manualmente.');
+            }
+
+            $attributes = [
+                'vehicle_id' => $this->normalizer->identifier(is_scalar($input['vehicle_id'] ?? null) ? (string) $input['vehicle_id'] : null),
+                'vehicle_plate' => $this->normalizer->plate(is_scalar($input['vehicle_plate'] ?? null) ? (string) $input['vehicle_plate'] : null),
+                'vehicle_model' => $this->normalizer->text(is_scalar($input['vehicle_model'] ?? null) ? (string) $input['vehicle_model'] : null),
+                'origin_city' => $this->normalizer->text(is_scalar($input['origin_city'] ?? null) ? (string) $input['origin_city'] : null),
+                'destination_city' => $this->normalizer->text(is_scalar($input['destination_city'] ?? null) ? (string) $input['destination_city'] : null),
+                'deadline_withdraw' => $this->valueFromProposal('deadline_withdraw', $input['deadline_withdraw'] ?? null),
+                'deadline_delivery' => $this->valueFromProposal('deadline_delivery', $input['deadline_delivery'] ?? null),
+                'value' => $this->normalizer->decimal(is_scalar($input['value'] ?? null) ? (string) $input['value'] : null),
+                'insurance' => $this->normalizer->insurance(is_scalar($input['insurance'] ?? null) ? (string) $input['insurance'] : null),
+                'fipe_value' => $this->normalizer->decimal(is_scalar($input['fipe_value'] ?? null) ? (string) $input['fipe_value'] : null),
+                'payment_code' => $this->normalizer->identifier(is_scalar($input['payment_code'] ?? null) ? (string) $input['payment_code'] : null),
+                'notes' => isset($input['notes']) && trim((string) $input['notes']) !== '' ? trim((string) $input['notes']) : null,
+            ];
+
+            $this->validateNewRegisterAttributes($attributes);
+
+            $exists = Register::query()
+                ->where('company', CompanyEnum::COPART->value)
+                ->where('vehicle_id', $attributes['vehicle_id'])
+                ->lockForUpdate()
+                ->exists();
+
+            if ($exists) {
+                throw new DomainException('Já existe um registro Copart cadastrado com este ID de veículo.');
+            }
+
+            $register = Register::query()->create([
+                ...$attributes,
+                'company' => CompanyEnum::COPART,
+                'status' => RegisterStatusEnum::PENDING,
+                'pdf_path' => $lockedItem->candidate_pdf_path,
+                'pdf_sha256' => $lockedItem->candidate_pdf_sha256,
+            ]);
+
+            $lockedItem->forceFill([
+                'status' => 'processed',
+                'register_id' => $register->id,
+                'candidate_pdf_path' => null,
+                'candidate_pdf_sha256' => null,
+                'resolved_by' => $user->id,
+                'resolved_at' => now(),
+                'acknowledged_by' => $lockedItem->acknowledged_by ?? $user->id,
+                'acknowledged_at' => $lockedItem->acknowledged_at ?? now(),
+            ])->save();
+
+            return $lockedItem->refresh();
+        });
+    }
+
+    /** @param array<string, mixed> $attributes */
+    private function validateNewRegisterAttributes(array $attributes): void
+    {
+        Validator::make($attributes, [
+            'vehicle_id' => ['required', 'string', 'regex:/^\d{1,10}$/'],
+            'vehicle_plate' => ['required', 'string', 'regex:/^[A-Z0-9]{7}$/'],
+            'vehicle_model' => ['required', 'string', 'max:30'],
+            'origin_city' => ['required', 'string', 'max:50'],
+            'destination_city' => ['required', 'string', 'max:50'],
+            'deadline_withdraw' => ['required', 'date'],
+            'deadline_delivery' => ['required', 'date'],
+            'value' => ['required', 'numeric', 'min:0', 'max:9999.99'],
+            'fipe_value' => ['nullable', 'numeric', 'min:0', 'max:999999.99'],
+            'insurance' => ['nullable', 'string'],
+            'payment_code' => ['nullable', 'string'],
+            'notes' => ['nullable', 'string', 'max:1500'],
+        ])->validate();
     }
 
     /** @param array<string, mixed> $attributes */
@@ -162,8 +302,8 @@ class ResolveRemovalRequestImport
             'deadline_delivery' => ['required', 'date'],
             'value' => ['required', 'numeric', 'min:0', 'max:9999.99'],
             'fipe_value' => ['nullable', 'numeric', 'min:0', 'max:999999.99'],
-            'insurance' => ['required', 'string'],
-            'payment_code' => ['required', 'string'],
+            'insurance' => ['nullable', 'string'],
+            'payment_code' => ['nullable', 'string'],
             'notes' => ['nullable', 'string', 'max:1500'],
         ])->validate();
     }

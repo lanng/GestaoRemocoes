@@ -30,11 +30,13 @@ class ChecklistConciliationAction
             ->modalHeading('Conciliar baixa de entrega')
             ->modalDescription(fn (IntegrationInboxItem $record): string => match (true) {
                 $record->status !== 'pending' => 'Confirme para registrar sua ciência desta baixa já processada.',
+                $record->delivery_alert !== null && $record->register === null => 'O registro associado não existe mais. Confirme para reconhecer e encerrar esta pendência.',
                 $record->delivery_alert !== null => 'Escolha como deseja concluir esta baixa de entrega.',
                 default => 'Confirme a baixa de entrega para o registro compatível.',
             })
             ->form(fn (IntegrationInboxItem $record): array => match (true) {
                 $record->status !== 'pending' => [],
+                $record->delivery_alert !== null && $record->register === null => [],
                 $record->delivery_alert !== null => [
                     Radio::make('decisao')
                         ->label('Decisão')
@@ -65,7 +67,7 @@ class ChecklistConciliationAction
             })
             ->action(function (IntegrationInboxItem $record, array $data): void {
                 if ($record->status !== 'pending'
-                    || ($record->delivery_alert !== null && ($data['decisao'] ?? null) === 'keep')) {
+                    || ($record->delivery_alert !== null && ($record->register === null || ($data['decisao'] ?? null) === 'keep'))) {
                     app(AcknowledgeIntegrationAlert::class)->handle($record, auth()->user());
 
                     return;

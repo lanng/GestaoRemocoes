@@ -93,6 +93,49 @@ class AcknowledgeIntegrationAlertTest extends TestCase
         app(AcknowledgeIntegrationAlert::class)->handle($withoutAlert, $user);
     }
 
+    public function test_it_acknowledges_a_pending_checklist_without_delivery_alert_or_register(): void
+    {
+        $user = User::factory()->create();
+        $item = IntegrationInboxItem::factory()->create([
+            'message_type' => 'checklist',
+            'status' => 'pending',
+            'failure_reason' => 'invalid_body',
+            'delivery_alert' => null,
+            'register_id' => null,
+        ]);
+
+        $result = app(AcknowledgeIntegrationAlert::class)->handle($item, $user);
+
+        $this->assertSame('processed', $result->status);
+        $this->assertSame('invalid_body', $result->failure_reason);
+        $this->assertSame($user->id, $result->acknowledged_by);
+        $this->assertNotNull($result->acknowledged_at);
+        $this->assertSame($user->id, $result->resolved_by);
+        $this->assertNotNull($result->resolved_at);
+        $this->assertFalse($result->requiresUserAction());
+    }
+
+    public function test_it_acknowledges_a_pending_delivery_alert_even_when_the_register_was_deleted(): void
+    {
+        $user = User::factory()->create();
+        $item = IntegrationInboxItem::factory()->create([
+            'message_type' => 'checklist',
+            'status' => 'pending',
+            'delivery_alert' => 'unexpected_status',
+            'register_id' => null,
+        ]);
+
+        $result = app(AcknowledgeIntegrationAlert::class)->handle($item, $user);
+
+        $this->assertSame('processed', $result->status);
+        $this->assertSame('acknowledged_by_user', $result->failure_reason);
+        $this->assertSame($user->id, $result->acknowledged_by);
+        $this->assertNotNull($result->acknowledged_at);
+        $this->assertSame($user->id, $result->resolved_by);
+        $this->assertNotNull($result->resolved_at);
+        $this->assertFalse($result->requiresUserAction());
+    }
+
     public function test_it_rejects_already_acknowledged_alerts_and_removal_alerts(): void
     {
         $user = User::factory()->create();

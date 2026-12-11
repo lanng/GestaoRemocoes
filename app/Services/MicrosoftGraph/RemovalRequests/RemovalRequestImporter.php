@@ -38,13 +38,10 @@ class RemovalRequestImporter
 
     private const BODY_REQUIRED_FIELDS = [
         'vehicle_id',
-        'insurance',
         'destination_city',
         'deadline_withdraw',
         'deadline_delivery',
         'value',
-        'fipe_value',
-        'payment_code',
     ];
 
     private const PDF_REQUIRED_FIELDS = [
@@ -53,9 +50,14 @@ class RemovalRequestImporter
         'origin_city',
         'destination_city',
         'vehicle_id',
-        'insurance',
         'deadline_withdraw',
         'deadline_delivery',
+    ];
+
+    private const OPTIONAL_FIELDS = [
+        'insurance',
+        'fipe_value',
+        'payment_code',
     ];
 
     public function __construct(
@@ -217,7 +219,7 @@ class RemovalRequestImporter
             'deadline_delivery' => $this->normalizer->date($body['deadline_delivery'] ?? null),
             'vehicle_id' => $this->normalizer->identifier($body['vehicle_id'] ?? null),
             'value' => $this->normalizer->decimal($body['value'] ?? null),
-            'insurance' => $this->normalizer->insurance($subject['insurance'] ?? $body['insurance'] ?? null),
+            'insurance' => $this->normalizer->insurance($subject['insurance'] ?? $body['insurance'] ?? $pdf['insurance'] ?? null),
             'fipe_value' => $this->normalizer->decimal($body['fipe_value'] ?? null),
             'payment_code' => $this->normalizer->identifier($body['payment_code'] ?? null),
         ];
@@ -232,8 +234,12 @@ class RemovalRequestImporter
             self::BODY_REQUIRED_FIELDS,
             fn (string $field): bool => $this->isBlankSource($body, $field),
         ));
+        $requiredBodyMissing = array_values(array_diff(
+            $sources['body_missing_fields'],
+            self::OPTIONAL_FIELDS,
+        ));
 
-        if ($missingBody !== [] || $sources['body_missing_fields'] !== []) {
+        if ($missingBody !== [] || $requiredBodyMissing !== []) {
             return 'missing_body_fields';
         }
 
@@ -254,23 +260,46 @@ class RemovalRequestImporter
             }
         }
 
-        $comparisons = [
+        foreach (self::OPTIONAL_FIELDS as $field) {
+            if (! $this->isBlankSource($body, $field) && $this->sourceValue($field, $body) === null) {
+                return 'invalid_constraints';
+            }
+        }
+
+        if (! $this->isBlankSource($pdf, 'insurance') && $this->sourceValue('insurance', $pdf) === null) {
+            return 'invalid_constraints';
+        }
+
+        $requiredComparisons = [
             ['vehicle_plate', $sources['subject']['vehicle_plate'] ?? null, $pdf['vehicle_plate'] ?? null, 'vehicle_plate_mismatch'],
             ['vehicle_id', $sources['subject']['vehicle_id'] ?? null, $body['vehicle_id'] ?? null, 'vehicle_id_mismatch'],
             ['vehicle_id', $body['vehicle_id'] ?? null, $pdf['vehicle_id'] ?? null, 'vehicle_id_mismatch'],
-            ['insurance', $sources['subject']['insurance'] ?? null, $body['insurance'] ?? null, 'insurance_mismatch'],
-            ['insurance', $sources['subject']['insurance'] ?? null, $pdf['insurance'] ?? null, 'insurance_mismatch'],
             ['destination_city', $body['destination_city'] ?? null, $pdf['destination_city'] ?? null, 'destination_city_mismatch'],
             ['deadline_withdraw', $body['deadline_withdraw'] ?? null, $pdf['deadline_withdraw'] ?? null, 'deadline_withdraw_mismatch'],
             ['deadline_delivery', $body['deadline_delivery'] ?? null, $pdf['deadline_delivery'] ?? null, 'deadline_delivery_mismatch'],
         ];
 
-        foreach ($comparisons as [$field, $left, $right, $failureReason]) {
+        foreach ($requiredComparisons as [$field, $left, $right, $failureReason]) {
             if (
                 $this->sourceValue($field, [$field => $left]) === null
                 || $this->sourceValue($field, [$field => $right]) === null
                 || $this->sourceValue($field, [$field => $left]) !== $this->sourceValue($field, [$field => $right])
             ) {
+                return $failureReason;
+            }
+        }
+
+        $optionalComparisons = [
+            ['insurance', $sources['subject']['insurance'] ?? null, $body['insurance'] ?? null, 'insurance_mismatch'],
+            ['insurance', $sources['subject']['insurance'] ?? null, $pdf['insurance'] ?? null, 'insurance_mismatch'],
+            ['insurance', $body['insurance'] ?? null, $pdf['insurance'] ?? null, 'insurance_mismatch'],
+        ];
+
+        foreach ($optionalComparisons as [$field, $left, $right, $failureReason]) {
+            $leftValue = $this->sourceValue($field, [$field => $left]);
+            $rightValue = $this->sourceValue($field, [$field => $right]);
+
+            if ($leftValue !== null && $rightValue !== null && $leftValue !== $rightValue) {
                 return $failureReason;
             }
         }
@@ -287,9 +316,7 @@ class RemovalRequestImporter
             || $canonical['vehicle_id'] === null
             || preg_match('/^\d{1,10}$/', $canonical['vehicle_id']) !== 1
             || $this->exceedsDecimal($canonical['value'], '9999.99')
-            || $this->exceedsDecimal($canonical['fipe_value'], '999999.99')
-            || $canonical['payment_code'] === null
-            || $canonical['insurance'] === null
+            || ($canonical['fipe_value'] !== null && $this->exceedsDecimal($canonical['fipe_value'], '999999.99'))
         ) {
             return 'invalid_constraints';
         }
@@ -460,7 +487,8 @@ class RemovalRequestImporter
             throw new \RuntimeException('O PDF atualizado não foi preparado antes da transação.');
         }
 
-        $proposed = $this->registerAttributes($canonical, $pdf, $register->pdf_path);
+        $effectiveCanonical = $this->mergeExistingOptionalFields($register, $canonical);
+        $proposed = $this->registerAttributes($effectiveCanonical, $pdf, $register->pdf_path);
         $proposed['notes'] = $this->mergePhoneLine(
             $this->comparableRegisterValue($register, 'notes'),
             $pdf->extractedData['origin_phones'] ?? null,
@@ -494,7 +522,7 @@ class RemovalRequestImporter
 
         $register->forceFill($updates)->save();
 
-        $alerts = $this->alertsForUpdate($changes, $canonical['fipe_value']);
+        $alerts = $this->alertsForUpdate($changes, $effectiveCanonical);
 
         if ($shouldReadd) {
             $alerts = array_values(array_unique([...$alerts, 'register_readded']));
@@ -536,17 +564,17 @@ class RemovalRequestImporter
         }
 
         $register = Register::query()->create($this->registerAttributes($canonical, $pdf, $uploadedPath));
-        $isZeroFipe = $canonical['fipe_value'] === '0.00';
+        $alerts = $this->alertsForNew($canonical);
 
         $item->forceFill([
-            'status' => $isZeroFipe ? 'alert' : 'processed',
+            'status' => $alerts === [] ? 'processed' : 'alert',
             'register_id' => $register->id,
             'failure_reason' => null,
             'proposed_changes' => null,
-            'alerts' => $isZeroFipe ? ['zero_fipe'] : null,
+            'alerts' => $alerts === [] ? null : $alerts,
             'candidate_pdf_path' => null,
             'candidate_pdf_sha256' => null,
-            'resolved_at' => $isZeroFipe ? null : now(),
+            'resolved_at' => $alerts === [] ? now() : null,
         ])->save();
 
         return [
@@ -615,7 +643,8 @@ class RemovalRequestImporter
      */
     private function changes(Register $register, array $canonical, PreparedRemovalPdf $pdf): array
     {
-        $proposed = $this->registerAttributes($canonical, $pdf, $register->pdf_path);
+        $effectiveCanonical = $this->mergeExistingOptionalFields($register, $canonical);
+        $proposed = $this->registerAttributes($effectiveCanonical, $pdf, $register->pdf_path);
         $proposed['notes'] = $this->mergePhoneLine(
             $this->comparableRegisterValue($register, 'notes'),
             $pdf->extractedData['origin_phones'] ?? null,
@@ -664,8 +693,40 @@ class RemovalRequestImporter
         ], true);
     }
 
-    /** @param array<string, RemovalChange> $changes @return list<string> */
-    private function alertsForUpdate(array $changes, ?string $fipeValue): array
+    /**
+     * @param  array<string, string|null>  $canonical
+     * @return array<string, string|null>
+     */
+    private function mergeExistingOptionalFields(Register $register, array $canonical): array
+    {
+        foreach (self::OPTIONAL_FIELDS as $field) {
+            if ($canonical[$field] === null) {
+                $existing = $this->comparableRegisterValue($register, $field);
+
+                if ($existing !== null && (! is_string($existing) || trim($existing) !== '')) {
+                    $canonical[$field] = (string) $existing;
+                }
+            }
+        }
+
+        return $canonical;
+    }
+
+    /**
+     * @param  array<string, string|null>  $canonical
+     * @return list<string>
+     */
+    private function alertsForNew(array $canonical): array
+    {
+        return $this->optionalFieldAlerts($canonical);
+    }
+
+    /**
+     * @param  array<string, RemovalChange>  $changes
+     * @param  array<string, string|null>  $canonical
+     * @return list<string>
+     */
+    private function alertsForUpdate(array $changes, array $canonical): array
     {
         $alerts = [];
 
@@ -673,11 +734,32 @@ class RemovalRequestImporter
             $alerts[] = 'freight_changed';
         }
 
-        if ($fipeValue === '0.00') {
+        return array_values(array_unique([...$alerts, ...$this->optionalFieldAlerts($canonical)]));
+    }
+
+    /**
+     * @param  array<string, string|null>  $canonical
+     * @return list<string>
+     */
+    private function optionalFieldAlerts(array $canonical): array
+    {
+        $alerts = [];
+
+        if ($canonical['fipe_value'] === null) {
+            $alerts[] = 'missing_fipe';
+        } elseif ($canonical['fipe_value'] === '0.00') {
             $alerts[] = 'zero_fipe';
         }
 
-        return array_values(array_unique($alerts));
+        if ($canonical['payment_code'] === null) {
+            $alerts[] = 'missing_payment_code';
+        }
+
+        if ($canonical['insurance'] === null) {
+            $alerts[] = 'missing_insurance';
+        }
+
+        return $alerts;
     }
 
     private function serializeChangeValue(string $field, mixed $value): mixed

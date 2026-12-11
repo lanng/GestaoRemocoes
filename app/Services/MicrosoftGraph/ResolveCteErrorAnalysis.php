@@ -21,13 +21,14 @@ class ResolveCteErrorAnalysis
                 throw new DomainException('Somente avisos de erro de CT-e ainda pendentes podem ser revisados.');
             }
 
-            if ($decision === 'manual_review' && $item->register_id === null) {
+            if ($decision === 'manual_review'
+                && ($item->register_id === null || $register === null || $register->status !== RegisterStatusEnum::ANALYSIS)) {
                 $item->forceFill([
                     'status' => 'processed',
                     'resolved_by' => $user->id,
                     'resolved_at' => now(),
-                    'acknowledged_by' => $user->id,
-                    'acknowledged_at' => now(),
+                    'acknowledged_by' => $item->acknowledged_by ?? $user->id,
+                    'acknowledged_at' => $item->acknowledged_at ?? now(),
                 ])->save();
 
                 return $item->refresh();

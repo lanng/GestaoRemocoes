@@ -2,7 +2,9 @@
 
 namespace App\Filament\Widgets;
 
+use App\Filament\Support\AcknowledgeChecklistPendencyAction;
 use App\Filament\Support\ChecklistConciliationAction;
+use App\Filament\Support\CompleteRemovalRequestAction;
 use App\Filament\Support\IntegrationInboxItemPresentation;
 use App\Filament\Support\ReviewCteErrorAction;
 use App\Filament\Support\ReviewRemovalRequestAction;
@@ -74,7 +76,13 @@ class ActionableIntegrations extends BaseWidget
                         && IntegrationInboxItemPresentation::matchingRegisterOptions($record) === []
                         ? 'Nenhum registro compatível encontrado para esta baixa.'
                         : 'Conciliar'),
+                AcknowledgeChecklistPendencyAction::make()
+                    ->iconButton()
+                    ->tooltip('Reconhecer pendência'),
                 ReviewCteErrorAction::make()->iconButton()->tooltip('Revisar erro no CT-e'),
+                CompleteRemovalRequestAction::make()
+                    ->iconButton()
+                    ->tooltip('Importar / Completar dados'),
                 ReviewRemovalRequestAction::make()
                     ->iconButton()
                     ->tooltip('Revisar'),
@@ -82,6 +90,8 @@ class ActionableIntegrations extends BaseWidget
                     ->label('Tentar novamente')
                     ->icon('heroicon-o-arrow-path')
                     ->color('warning')
+                    ->iconButton()
+                    ->tooltip('Tentar novamente')
                     ->visible(fn (IntegrationInboxItem $record): bool => $record->isRemovalRequest()
                         && (($record->status === 'pending'
                             && in_array($record->failure_reason, [
@@ -97,7 +107,9 @@ class ActionableIntegrations extends BaseWidget
                     ->label('Reconhecer')
                     ->icon('heroicon-o-check')
                     ->color('success')
-                    ->visible(fn (IntegrationInboxItem $record): bool => $record->isRemovalRequest() && $record->status === 'alert')
+                    ->iconButton()
+                    ->tooltip('Reconhecer alerta / pendência')
+                    ->visible(fn (IntegrationInboxItem $record): bool => $record->isRemovalRequest() && $record->requiresAttention())
                     ->requiresConfirmation()
                     ->action(fn (IntegrationInboxItem $record): IntegrationInboxItem => app(ResolveRemovalRequestImport::class)->acknowledge($record, auth()->user())),
             ]);

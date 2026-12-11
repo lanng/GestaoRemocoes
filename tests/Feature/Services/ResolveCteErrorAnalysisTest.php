@@ -147,6 +147,28 @@ class ResolveCteErrorAnalysisTest extends TestCase
         app(ResolveCteErrorAnalysis::class)->handle($item, User::factory()->create(), 'manual_review');
     }
 
+    public function test_manual_review_closes_a_cte_error_when_associated_register_is_no_longer_in_analysis(): void
+    {
+        $user = User::factory()->create();
+        $register = Register::factory()->create(['status' => 'delivered']);
+        $item = IntegrationInboxItem::factory()->create([
+            'register_id' => $register->id,
+            'message_type' => 'cte_error',
+            'status' => 'alert',
+            'previous_register_status' => 'invoiced',
+        ]);
+
+        $result = app(ResolveCteErrorAnalysis::class)->handle($item, $user, 'manual_review');
+
+        $this->assertSame('processed', $result->status);
+        $this->assertSame($user->id, $result->resolved_by);
+        $this->assertNotNull($result->resolved_at);
+        $this->assertSame($user->id, $result->acknowledged_by);
+        $this->assertNotNull($result->acknowledged_at);
+        $this->assertSame('delivered', $register->refresh()->status->value);
+        $this->assertFalse($result->requiresUserAction());
+    }
+
     private function analysis(): IntegrationInboxItem
     {
         $register = Register::factory()->create(['status' => 'analysis']);

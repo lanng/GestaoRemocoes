@@ -316,6 +316,83 @@ class ActionableIntegrationsTest extends TestCase
             ->assertSee('Falha ao salvar Carta do Comitente');
     }
 
+    public function test_it_can_acknowledge_a_pending_checklist_without_a_matching_register(): void
+    {
+        $invalidBody = IntegrationInboxItem::factory()->create([
+            'message_type' => 'checklist',
+            'status' => 'pending',
+            'failure_reason' => 'invalid_body',
+            'delivery_alert' => null,
+            'register_id' => null,
+        ]);
+
+        Livewire::test(ActionableIntegrations::class)
+            ->assertCanSeeTableRecords([$invalidBody])
+            ->assertSee('Corpo inválido')
+            ->callTableAction('acknowledgeChecklistPendency', $invalidBody)
+            ->assertHasNoTableActionErrors()
+            ->assertCanNotSeeTableRecords([$invalidBody]);
+
+        $this->assertSame('processed', $invalidBody->refresh()->status);
+        $this->assertNotNull($invalidBody->acknowledged_at);
+        $this->assertNotNull($invalidBody->resolved_at);
+    }
+
+    public function test_it_can_complete_and_import_a_pending_removal_request_from_the_widget(): void
+    {
+        $pending = IntegrationInboxItem::factory()->create([
+            'message_type' => 'removal_request',
+            'status' => 'pending',
+            'failure_reason' => 'missing_body_fields',
+            'extracted_vehicle_id' => '1156340',
+            'extracted_vehicle_plate' => 'ABC1D23',
+            'extracted_data' => [
+                'subject' => ['vehicle_id' => '1156340', 'vehicle_plate' => 'ABC1D23'],
+                'body' => ['vehicle_id' => '1156340', 'destination_city' => 'Pirapora', 'deadline_withdraw' => '26/08/2026', 'deadline_delivery' => '03/09/2026'],
+                'pdf' => ['vehicle_model' => 'FIAT ARGO 1.3', 'vehicle_plate' => 'ABC1D23', 'origin_city' => 'São Paulo'],
+            ],
+        ]);
+
+        Livewire::test(ActionableIntegrations::class)
+            ->assertCanSeeTableRecords([$pending])
+            ->callTableAction('completeRemovalRequest', $pending, data: [
+                'vehicle_id' => '1156340',
+                'vehicle_plate' => 'ABC1D23',
+                'vehicle_model' => 'FIAT ARGO 1.3',
+                'origin_city' => 'São Paulo',
+                'destination_city' => 'Pirapora',
+                'deadline_withdraw' => '2026-08-26',
+                'deadline_delivery' => '2026-09-03',
+                'value' => '550.00',
+            ])
+            ->assertHasNoTableActionErrors()
+            ->assertCanNotSeeTableRecords([$pending]);
+
+        $register = Register::query()->sole();
+        $this->assertSame('processed', $pending->refresh()->status);
+        $this->assertSame($register->id, $pending->register_id);
+        $this->assertSame('550.00', $register->value);
+    }
+
+    public function test_it_can_acknowledge_a_pending_removal_request_from_the_widget(): void
+    {
+        $pending = IntegrationInboxItem::factory()->create([
+            'message_type' => 'removal_request',
+            'status' => 'pending',
+            'failure_reason' => 'missing_body_fields',
+        ]);
+
+        Livewire::test(ActionableIntegrations::class)
+            ->assertCanSeeTableRecords([$pending])
+            ->callTableAction('acknowledgeRemovalAlert', $pending)
+            ->assertHasNoTableActionErrors()
+            ->assertCanNotSeeTableRecords([$pending]);
+
+        $this->assertSame('processed', $pending->refresh()->status);
+        $this->assertNotNull($pending->acknowledged_at);
+        $this->assertNotNull($pending->resolved_at);
+    }
+
     public function test_it_is_registered_on_the_admin_dashboard(): void
     {
         $widgets = Filament::getPanel('admin')->getWidgets();

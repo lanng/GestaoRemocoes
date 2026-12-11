@@ -325,7 +325,7 @@ class IntegrationInboxItemResourceTest extends TestCase
     {
         $table = Livewire::test(ListIntegrationInboxItems::class)->instance()->getTable();
 
-        foreach (['view', 'conciliarChecklist', 'acceptRemovalRequest', 'reviewRemovalRequest', 'retryRemovalRequest', 'rejectRemovalRequest', 'acknowledgeRemovalAlert'] as $actionName) {
+        foreach (['view', 'conciliarChecklist', 'acknowledgeChecklistPendency', 'completeRemovalRequest', 'acceptRemovalRequest', 'reviewRemovalRequest', 'retryRemovalRequest', 'rejectRemovalRequest', 'acknowledgeRemovalAlert'] as $actionName) {
             $action = $table->getAction($actionName);
 
             $this->assertNotNull($action);
@@ -551,6 +551,22 @@ class IntegrationInboxItemResourceTest extends TestCase
         $publishedCss = File::get($publishedCssPath);
         $this->assertStringContainsString('.integration-inbox-alert-warning', $publishedCss);
         $this->assertStringContainsString('.integration-inbox-alert-danger', $publishedCss);
+    }
+
+    public function test_it_exposes_header_actions_on_the_view_page_for_pending_items(): void
+    {
+        $invalidChecklist = IntegrationInboxItem::factory()->create([
+            'message_type' => 'checklist',
+            'status' => 'pending',
+            'failure_reason' => 'invalid_body',
+        ]);
+
+        Livewire::test(ViewIntegrationInboxItem::class, ['record' => $invalidChecklist->getRouteKey()])
+            ->callAction('acknowledgeChecklistPendency')
+            ->assertHasNoActionErrors();
+
+        $this->assertSame('processed', $invalidChecklist->refresh()->status);
+        $this->assertNotNull($invalidChecklist->acknowledged_at);
     }
 
     public function test_it_uses_a_placeholder_for_a_missing_previous_status_snapshot(): void

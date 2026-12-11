@@ -1089,6 +1089,89 @@ class RemovalRequestImporterTest extends TestCase
         }
     }
 
+    public function test_it_imports_automatically_with_alerts_when_only_optional_fields_are_missing(): void
+    {
+        Storage::fake('s3');
+        $item = $this->item([
+            'subject' => ['insurance' => null],
+            'body' => [
+                'fipe_value' => null,
+                'payment_code' => null,
+                'insurance' => null,
+            ],
+        ]);
+        $item->update([
+            'extracted_data' => [
+                ...$item->extracted_data,
+                'body_missing_fields' => ['fipe_value', 'payment_code', 'insurance'],
+            ],
+        ]);
+        $pdf = $this->pdf(['insurance' => null]);
+
+        try {
+            $result = app(RemovalRequestImporter::class)->handle($item, $pdf);
+
+            $register = Register::query()->sole();
+
+            $this->assertSame('alert', $result->status);
+            $this->assertSame($register->id, $result->register_id);
+            $this->assertNull($result->resolved_at);
+            $this->assertSame(['missing_fipe', 'missing_payment_code', 'missing_insurance'], $result->alerts);
+            $this->assertNull($register->fipe_value);
+            $this->assertNull($register->payment_code);
+            $this->assertNull($register->insurance);
+            $this->assertSame('500.00', $register->value);
+            $this->assertSame('FIAT ARGO 1.3', $register->vehicle_model);
+        } finally {
+            @unlink($pdf->temporaryPath);
+        }
+    }
+
+    public function test_it_preserves_existing_optional_fields_when_an_update_email_omits_them(): void
+    {
+        Storage::fake('s3');
+        $register = Register::factory()->create([
+            'vehicle_model' => 'FIAT ARGO 1.3',
+            'vehicle_id' => '1156340',
+            'vehicle_plate' => 'ABC1D23',
+            'origin_city' => 'São Paulo',
+            'destination_city' => 'Pirapora',
+            'deadline_withdraw' => '2026-08-26',
+            'deadline_delivery' => '2026-09-03',
+            'value' => '500.00',
+            'insurance' => 'ALLIANZ SEGUROS SA',
+            'fipe_value' => '43897.00',
+            'payment_code' => 'T691299',
+        ]);
+        $item = $this->item([
+            'subject' => ['insurance' => null],
+            'body' => [
+                'destination_city' => 'Jundiaí',
+                'fipe_value' => null,
+                'payment_code' => null,
+                'insurance' => null,
+            ],
+        ]);
+        $pdf = $this->pdf([
+            'destination_city' => 'Jundiaí - SP',
+            'insurance' => null,
+        ]);
+
+        try {
+            $result = app(RemovalRequestImporter::class)->handle($item, $pdf);
+
+            $register->refresh();
+
+            $this->assertSame('processed', $result->status);
+            $this->assertSame('Jundiaí', $register->destination_city);
+            $this->assertSame('ALLIANZ SEGUROS SA', $register->insurance);
+            $this->assertSame('43897.00', $register->fipe_value);
+            $this->assertSame('T691299', $register->payment_code);
+        } finally {
+            @unlink($pdf->temporaryPath);
+        }
+    }
+
     private function item(array $overrides = []): IntegrationInboxItem
     {
         $data = [

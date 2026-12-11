@@ -4,7 +4,9 @@ namespace App\Filament\Resources;
 
 use App\Enums\RegisterStatusEnum;
 use App\Filament\Resources\IntegrationInboxItemResource\Pages;
+use App\Filament\Support\AcknowledgeChecklistPendencyAction;
 use App\Filament\Support\ChecklistConciliationAction;
+use App\Filament\Support\CompleteRemovalRequestAction;
 use App\Filament\Support\ReviewCteErrorAction;
 use App\Filament\Support\ReviewRemovalRequestAction;
 use App\Models\IntegrationInboxItem;
@@ -173,14 +175,20 @@ class IntegrationInboxItemResource extends Resource
                 ChecklistConciliationAction::make()
                     ->iconButton()
                     ->tooltip('Conciliar'),
+                AcknowledgeChecklistPendencyAction::make()
+                    ->iconButton()
+                    ->tooltip('Reconhecer pendência'),
                 ReviewCteErrorAction::make()->iconButton()->tooltip('Revisar erro no CT-e'),
+                CompleteRemovalRequestAction::make()
+                    ->iconButton()
+                    ->tooltip('Importar / Completar dados'),
                 Tables\Actions\Action::make('acceptRemovalRequest')
                     ->label('Aceitar importação')
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
                     ->visible(fn (IntegrationInboxItem $record): bool => $record->isRemovalRequest()
                         && $record->status === 'pending'
-                        && $record->register_id !== null
+                        && $record->register !== null
                         && ($record->proposed_changes !== null || $record->candidate_pdf_path !== null))
                     ->requiresConfirmation()
                     ->action(function (IntegrationInboxItem $record): void {
@@ -234,14 +242,14 @@ class IntegrationInboxItemResource extends Resource
                     ->iconButton()
                     ->tooltip('Rejeitar importação'),
                 Tables\Actions\Action::make('acknowledgeRemovalAlert')
-                    ->label('Reconhecer alerta')
+                    ->label('Reconhecer')
                     ->icon('heroicon-o-check')
                     ->color('success')
-                    ->visible(fn (IntegrationInboxItem $record): bool => $record->isRemovalRequest() && $record->status === 'alert')
+                    ->visible(fn (IntegrationInboxItem $record): bool => $record->isRemovalRequest() && $record->requiresAttention())
                     ->requiresConfirmation()
                     ->action(fn (IntegrationInboxItem $record): IntegrationInboxItem => app(ResolveRemovalRequestImport::class)->acknowledge($record, auth()->user()))
                     ->iconButton()
-                    ->tooltip('Reconhecer alerta'),
+                    ->tooltip('Reconhecer alerta / pendência'),
             ])
             ->recordClasses(fn (IntegrationInboxItem $record): ?string => match ($record->hasDeliveryAlert() ? $record->deliveryAlertColor() : $record->removalAlertColor()) {
                 'warning' => 'integration-inbox-alert-warning',

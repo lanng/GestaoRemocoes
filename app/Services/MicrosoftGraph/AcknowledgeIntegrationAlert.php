@@ -15,13 +15,25 @@ class AcknowledgeIntegrationAlert
             $lockedItem = IntegrationInboxItem::query()->lockForUpdate()->findOrFail($item->id);
 
             if ($lockedItem->message_type !== 'checklist'
-                || $lockedItem->delivery_alert === null
-                || $lockedItem->acknowledged_at !== null) {
-                throw new DomainException('Somente alertas de baixa ainda não reconhecidos podem ser reconhecidos.');
+                || $lockedItem->acknowledged_at !== null
+                || ($lockedItem->delivery_alert === null && $lockedItem->status !== 'pending')) {
+                throw new DomainException('Somente pendências ou alertas de baixa ainda não reconhecidos podem ser reconhecidos.');
+            }
+
+            if ($lockedItem->status === 'pending' && $lockedItem->delivery_alert !== null) {
+                $this->keepRegisterStatus($lockedItem, $user);
+
+                return $lockedItem->refresh();
             }
 
             if ($lockedItem->status === 'pending') {
-                $this->keepRegisterStatus($lockedItem, $user);
+                $lockedItem->forceFill([
+                    'status' => 'processed',
+                    'acknowledged_by' => $user->id,
+                    'acknowledged_at' => now(),
+                    'resolved_by' => $user->id,
+                    'resolved_at' => now(),
+                ])->save();
 
                 return $lockedItem->refresh();
             }
@@ -41,15 +53,21 @@ class AcknowledgeIntegrationAlert
      */
     private function keepRegisterStatus(IntegrationInboxItem $item, User $user): void
     {
-        $register = $item->register()->lockForUpdate()->firstOrFail();
+        $register = $item->register_id !== null
+            ? $item->register()->lockForUpdate()->first()
+            : null;
 
-        $register->forceFill([
-            'delivery_confirmed_at' => $register->delivery_confirmed_at ?? $item->received_at,
-        ])->save();
+        if ($register !== null) {
+            $register->forceFill([
+                'delivery_confirmed_at' => $register->delivery_confirmed_at ?? $item->received_at,
+            ])->save();
+        }
 
         $item->forceFill([
             'status' => 'processed',
-            'failure_reason' => 'status_kept_by_user',
+            'failure_reason' => $register !== null
+                ? 'status_kept_by_user'
+                : ($item->failure_reason ?? 'acknowledged_by_user'),
             'acknowledged_by' => $user->id,
             'acknowledged_at' => now(),
             'resolved_by' => $user->id,

@@ -131,6 +131,7 @@ class IntegrationInboxItem extends Model
             $this->delivery_alert === 'unexpected_status' => 'Entrega fora do fluxo',
             $this->isRemovalRequest() && $this->failure_reason !== null => $this->failureReasonLabel() ?? 'Falha na importação',
             $this->isRemovalRequest() && $this->hasRemovalAlert() => implode(', ', $this->removalAlertLabels()),
+            $this->status === 'pending' && $this->failure_reason !== null => $this->failureReasonLabel() ?? 'Conciliação pendente',
             $this->status === 'pending' => 'Conciliação pendente',
             default => 'Revisão pendente',
         };
@@ -152,6 +153,9 @@ class IntegrationInboxItem extends Model
             ->map(fn (string $alert): string => match ($alert) {
                 'freight_changed' => 'Frete alterado',
                 'zero_fipe' => 'FIPE zerada',
+                'missing_fipe' => 'FIPE ausente',
+                'missing_payment_code' => 'Cód. pagamento ausente',
+                'missing_insurance' => 'Seguradora ausente',
                 'register_readded' => 'Registro readicionado',
                 'consignor_letter_failed' => 'Falha ao salvar Carta do Comitente',
                 default => $alert,
@@ -242,6 +246,10 @@ class IntegrationInboxItem extends Model
             'analysis_resolved' => 'Análise concluída',
             'register_not_found_or_ambiguous' => 'Registro não encontrado ou ambíguo',
             'vehicle_plate_mismatch' => 'Placa divergente',
+            'insurance_mismatch' => 'Seguradora divergente',
+            'destination_city_mismatch' => 'Cidade de destino divergente',
+            'deadline_withdraw_mismatch' => 'Data de retirada divergente',
+            'deadline_delivery_mismatch' => 'Data de entrega divergente',
             'identity_conflict' => 'Identidade ambígua ou divergente',
             'missing_body_fields' => 'Campos do corpo ausentes',
             'missing_pdf_fields' => 'Campos do PDF ausentes',
@@ -252,6 +260,7 @@ class IntegrationInboxItem extends Model
             'graph_connection_missing' => 'Conexão com o Graph ausente',
             'delivery_already_confirmed' => 'Entrega já confirmada',
             'status_kept_by_user' => 'Status inicial mantido',
+            'acknowledged_by_user' => 'Pendência reconhecida pelo usuário',
             default => $this->failure_reason,
         };
     }
