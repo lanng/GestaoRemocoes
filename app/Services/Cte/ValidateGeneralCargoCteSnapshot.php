@@ -303,12 +303,12 @@ class ValidateGeneralCargoCteSnapshot
     private function assertCargo(array $cargo): void
     {
         if (filled($cargo['weight_kg'] ?? null)) {
-            $this->decimal((string) $cargo['weight_kg'], 2, 'carga.weight_kg');
+            $this->decimal((string) $cargo['weight_kg'], 2, 'peso da carga');
         }
 
-        foreach ([['value', 2]] as [$field, $scale]) {
-            if ($this->decimal((string) ($cargo[$field] ?? ''), $scale, "carga.{$field}") <= 0) {
-                throw new DomainException("O campo carga.{$field} deve ser maior que zero.");
+        foreach ([['value', 2, 'valor da carga']] as [$field, $scale, $label]) {
+            if ($this->decimal((string) ($cargo[$field] ?? ''), $scale, $label) <= 0) {
+                throw new DomainException("O campo {$label} deve ser maior que zero.");
             }
         }
 
@@ -336,7 +336,7 @@ class ValidateGeneralCargoCteSnapshot
             if (! in_array($unit, ['00', '01', '02', '03', '04', '05'], true)
                 || $measure === ''
                 || mb_strlen($measure) > 20
-                || $this->decimal((string) ($measurement['quantity'] ?? ''), $quantityScale, 'carga.measurements.quantity') <= 0) {
+                || $this->decimal((string) ($measurement['quantity'] ?? ''), $quantityScale, 'quantidade da medida da carga') <= 0) {
                 throw new DomainException('Uma medida da carga está incompleta ou inválida.');
             }
 
@@ -355,8 +355,8 @@ class ValidateGeneralCargoCteSnapshot
 
                 if ($normalizedMeasure === 'PESO BRUTO'
                     && filled($cargo['weight_kg'] ?? null)
-                    && $this->decimal((string) $measurement['quantity'], 2, 'carga.measurements.quantity')
-                        !== $this->decimal((string) $cargo['weight_kg'], 2, 'carga.weight_kg')) {
+                    && $this->decimal((string) $measurement['quantity'], 2, 'quantidade da medida da carga')
+                        !== $this->decimal((string) $cargo['weight_kg'], 2, 'peso da carga')) {
                     throw new DomainException('A medida PESO BRUTO deve corresponder ao peso bruto informado.');
                 }
             }
@@ -374,9 +374,9 @@ class ValidateGeneralCargoCteSnapshot
     /** @param array<string, mixed> $freight */
     private function assertFreight(array $freight): void
     {
-        foreach (['total', 'receivable'] as $field) {
-            if ($this->decimal((string) ($freight[$field] ?? ''), 2, "freight.{$field}") <= 0) {
-                throw new DomainException("O valor freight.{$field} deve ser maior que zero.");
+        foreach (['total' => 'total do frete', 'receivable' => 'a receber do frete'] as $field => $label) {
+            if ($this->decimal((string) ($freight[$field] ?? ''), 2, "valor {$label}") <= 0) {
+                throw new DomainException("O valor {$label} deve ser maior que zero.");
             }
         }
 
@@ -391,7 +391,7 @@ class ValidateGeneralCargoCteSnapshot
 
             if ($name === ''
                 || mb_strlen($name) > 15
-                || $this->decimal((string) ($component['value'] ?? ''), 2, 'freight.components.value') < 0) {
+                || $this->decimal((string) ($component['value'] ?? ''), 2, 'valor do componente do frete') < 0) {
                 throw new DomainException('Um componente do frete está incompleto ou inválido.');
             }
         }

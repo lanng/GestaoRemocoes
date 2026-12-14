@@ -146,7 +146,7 @@ class EmitCteDocument
         $allowed = [CteDocumentStatusEnum::QUEUED, CteDocumentStatusEnum::AUTHORIZING];
 
         if (! in_array($document->status, $allowed, true)) {
-            throw new DomainException("Somente documentos queued ou authorizing podem ser emitidos (atual: {$document->status->value}).");
+            throw new DomainException("Somente documentos na fila ou em autorização podem ser emitidos (atual: {$document->status->label()}).");
         }
 
         if ($document->emitter !== 'direct') {
@@ -154,7 +154,7 @@ class EmitCteDocument
         }
 
         if ($document->execution_mode !== 'live') {
-            throw new DomainException('Somente documentos em modo live são transmitidos à SEFAZ.');
+            throw new DomainException('Somente documentos em modo de emissão real são transmitidos à SEFAZ.');
         }
 
         if ((string) config('dfe.tp_amb') === '1' && ! config('dfe.cte.production_enabled', false)) {

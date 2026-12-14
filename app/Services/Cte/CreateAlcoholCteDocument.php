@@ -152,7 +152,8 @@ class CreateAlcoholCteDocument
                 }
 
                 if (! is_string($value) || trim($value) === '') {
-                    throw new DomainException("O complemento do campo {$field} da NF-e {$document['source_filename']} deve conter texto.");
+                    $fieldLabel = $this->deliveryFieldLabel($field);
+                    throw new DomainException("O complemento do campo {$fieldLabel} da NF-e {$document['source_filename']} deve conter texto.");
                 }
 
                 $value = $this->normalizeDeliveryValue($field, $value);
@@ -160,7 +161,8 @@ class CreateAlcoholCteDocument
                 $sourceValue = $this->normalizeDeliveryValue($field, (string) ($delivery[$field] ?? ''));
 
                 if (filled($delivery[$field] ?? null) && $sourceValue !== $value) {
-                    throw new DomainException("O complemento {$field} da NF-e {$document['source_filename']} não pode substituir um dado informado no XML original.");
+                    $fieldLabel = $this->deliveryFieldLabel($field);
+                    throw new DomainException("O complemento {$fieldLabel} da NF-e {$document['source_filename']} não pode substituir um dado informado no XML original.");
                 }
 
                 if (! in_array($field, $missingFields, true)) {
@@ -183,8 +185,28 @@ class CreateAlcoholCteDocument
         $maximumLength = self::DELIVERY_FIELD_MAX_LENGTHS[$field] ?? null;
 
         if ($maximumLength !== null && mb_strlen($value) > $maximumLength) {
-            throw new DomainException("O complemento {$field} da NF-e {$filename} excede o limite de {$maximumLength} caracteres.");
+            $fieldLabel = $this->deliveryFieldLabel($field);
+            throw new DomainException("O complemento {$fieldLabel} da NF-e {$filename} excede o limite de {$maximumLength} caracteres.");
         }
+    }
+
+    private function deliveryFieldLabel(string $field): string
+    {
+        return match ($field) {
+            'cnpj' => 'CNPJ',
+            'cpf' => 'CPF',
+            'name' => 'nome do local de entrega',
+            'ie' => 'inscrição estadual',
+            'street' => 'logradouro',
+            'number' => 'número',
+            'complement' => 'complemento',
+            'district' => 'bairro',
+            'ibge' => 'código IBGE do município',
+            'city' => 'município',
+            'state' => 'UF',
+            'zipcode' => 'CEP',
+            default => $field,
+        };
     }
 
     /** @param array<string, string> $delivery */

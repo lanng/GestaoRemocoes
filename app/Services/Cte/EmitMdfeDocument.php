@@ -83,11 +83,11 @@ class EmitMdfeDocument
     private function assertEmissionRules(MdfeDocument $document): void
     {
         if (! in_array($document->status, [CteDocumentStatusEnum::QUEUED, CteDocumentStatusEnum::AUTHORIZING], true)) {
-            throw new DomainException("Somente MDF-e queued ou authorizing podem ser emitidos (atual: {$document->status->value}).");
+            throw new DomainException("Somente MDF-e na fila ou em autorização podem ser emitidos (atual: {$document->status->label()}).");
         }
 
         if ($document->emitter !== 'direct' || $document->execution_mode !== 'live') {
-            throw new DomainException('Somente MDF-e do emissor direto em modo live podem ser transmitidos.');
+            throw new DomainException('Somente MDF-e do emissor direto em modo de emissão real podem ser transmitidos.');
         }
 
         if ((string) config('dfe.tp_amb') === '1' && ! config('dfe.mdfe.production_enabled')) {

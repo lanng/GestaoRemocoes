@@ -181,7 +181,13 @@ class Register extends Model
             ])
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs()
-            ->setDescriptionForEvent(fn (string $eventName) => "O registro foi {$eventName}")
+            ->setDescriptionForEvent(fn (string $eventName): string => match ($eventName) {
+                'created' => 'O registro foi criado',
+                'updated' => 'O registro foi atualizado',
+                'deleted' => 'O registro foi excluído',
+                'restored' => 'O registro foi restaurado',
+                default => "O registro foi {$eventName}",
+            })
             ->useLogName('RegisterLog');
     }
 }

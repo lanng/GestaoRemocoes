@@ -26,8 +26,8 @@ class DirectMdfeDocumentWorkflow
         if (! $current instanceof CteDocumentStatusEnum || ! in_array($target, self::TRANSITIONS[$current->value] ?? [], true)) {
             throw new DomainException(sprintf(
                 'Não é permitido mudar o MDF-e de %s para %s.',
-                $current instanceof CteDocumentStatusEnum ? $current->value : 'status inválido',
-                $target->value,
+                $current instanceof CteDocumentStatusEnum ? $current->label() : 'status inválido',
+                $target->label(),
             ));
         }
 

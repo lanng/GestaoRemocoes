@@ -166,6 +166,13 @@ class Ciot extends Model
     {
         return LogOptions::defaults()
             ->logOnly(['status', 'line', 'operation_type', 'payer_name', 'ciot_number', 'protocol'])
-            ->logOnlyDirty();
+            ->logOnlyDirty()
+            ->setDescriptionForEvent(fn (string $eventName): string => match ($eventName) {
+                'created' => 'O CIOT foi criado',
+                'updated' => 'O CIOT foi atualizado',
+                'deleted' => 'O CIOT foi excluído',
+                'restored' => 'O CIOT foi restaurado',
+                default => "O CIOT foi {$eventName}",
+            });
     }
 }

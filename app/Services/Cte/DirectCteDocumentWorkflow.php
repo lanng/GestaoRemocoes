@@ -45,13 +45,13 @@ class DirectCteDocumentWorkflow
         $current = $document->status;
 
         if (! $current instanceof CteDocumentStatusEnum) {
-            throw new DomainException('The document does not have a valid status.');
+            throw new DomainException('O documento não possui um status válido.');
         }
 
         $allowed = self::TRANSITIONS[$current->value] ?? [];
 
         if (! in_array($target, $allowed, true)) {
-            throw new DomainException("Cannot transition a {$current->value} document to {$target->value}.");
+            throw new DomainException("Não é permitido alterar o CT-e de {$current->label()} para {$target->label()}.");
         }
 
         $document->status = $target;

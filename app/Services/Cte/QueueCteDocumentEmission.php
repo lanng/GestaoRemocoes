@@ -80,7 +80,23 @@ class QueueCteDocumentEmission
         )));
 
         if ($missingDeliveryFields !== []) {
-            throw new DomainException('A entrega física está incompleta; preencha os campos: '.implode(', ', $missingDeliveryFields).'.');
+            $labels = array_map(fn (string $field): string => match ($field) {
+                'cnpj' => 'CNPJ',
+                'cpf' => 'CPF',
+                'name' => 'Nome do local de entrega',
+                'ie' => 'Inscrição estadual',
+                'street' => 'Logradouro',
+                'number' => 'Número',
+                'complement' => 'Complemento',
+                'district' => 'Bairro',
+                'ibge' => 'Código IBGE do município',
+                'city' => 'Município',
+                'state' => 'UF',
+                'zipcode' => 'CEP',
+                default => $field,
+            }, $missingDeliveryFields);
+
+            throw new DomainException('A entrega física está incompleta; preencha os campos: '.implode(', ', $labels).'.');
         }
 
         $delivery = (array) ($snapshot['delivery_party'] ?? []);

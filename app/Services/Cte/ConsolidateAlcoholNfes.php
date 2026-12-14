@@ -188,7 +188,18 @@ class ConsolidateAlcoholNfes
 
                 if ($knownValue !== null && $knownValue !== $candidateValue) {
                     $filename = (string) ($document['source_filename'] ?? $document['access_key'] ?? 'NF-e');
-                    throw new DomainException("A NF-e {$filename} diverge no campo {$field} do local efetivo de entrega.");
+                    $fieldLabel = match ($field) {
+                        'street' => 'logradouro',
+                        'number' => 'número',
+                        'complement' => 'complemento',
+                        'district' => 'bairro',
+                        'ibge' => 'código IBGE do município',
+                        'city' => 'município',
+                        'state' => 'UF',
+                        'zipcode' => 'CEP',
+                        default => $field,
+                    };
+                    throw new DomainException("A NF-e {$filename} diverge no campo {$fieldLabel} do local efetivo de entrega.");
                 }
 
                 $knownValue = $candidateValue;
