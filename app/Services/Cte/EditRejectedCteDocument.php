@@ -48,6 +48,22 @@ class EditRejectedCteDocument
             && in_array($this->line($document), ['tank_alcohol', 'general_cargo'], true);
     }
 
+    public function canSupersede(CteDocument $document): bool
+    {
+        return $document->status === CteDocumentStatusEnum::REJECTED
+            && $document->fiscal_status === FiscalDocumentStatusEnum::NOT_AUTHORIZED
+            && $document->emitter === 'direct'
+            && $document->execution_mode === 'live'
+            && blank($document->protocol)
+            && $document->authorized_at === null
+            && $document->issued_at === null
+            && blank($document->xml_path)
+            && (int) $document->fiscal_status_code >= 200
+            && filled($document->response_xml)
+            && ! $document->mdfeDocuments()->exists()
+            && ! $document->events()->exists();
+    }
+
     /** @return array<string, mixed> */
     public function formData(CteDocument $document): array
     {
@@ -133,6 +149,36 @@ class EditRejectedCteDocument
 
             return $locked->refresh();
         }, attempts: 3);
+    }
+
+    public function supersede(CteDocument $document, string $reason): CteDocument
+    {
+        $reason = trim($reason);
+
+        if (mb_strlen($reason) < 5 || mb_strlen($reason) > 255) {
+            throw new DomainException('Informe um motivo entre 5 e 255 caracteres para marcar o CT-e como substituído.');
+        }
+
+        $updated = DB::transaction(function () use ($document, $reason): CteDocument {
+            $locked = CteDocument::query()->lockForUpdate()->findOrFail($document->id);
+
+            if (! $this->canSupersede($locked)) {
+                throw new DomainException('Somente CT-es rejeitados sem autorização, eventos ou MDF-e vinculado podem ser marcados como substituídos.');
+            }
+
+            $locked->forceFill([
+                'status' => CteDocumentStatusEnum::SUPERSEDED,
+                'replacement_reason' => $reason,
+            ])->save();
+
+            return $locked->refresh();
+        }, attempts: 3);
+
+        if ($updated->batch !== null) {
+            app(CteBatchStatusUpdater::class)->handle($updated->batch);
+        }
+
+        return $updated;
     }
 
     private function line(CteDocument $document): string

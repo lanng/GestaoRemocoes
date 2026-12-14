@@ -76,6 +76,10 @@ class CteEmissionResource extends Resource
                         TextEntry::make('fiscal_status_message')->label('Situação fiscal')->placeholder('Aguardando processamento')->columnSpan(2),
                         TextEntry::make('error_code')->label('Código de erro')->placeholder('—'),
                         TextEntry::make('error_message')->label('Detalhe do erro')->placeholder('—')->columnSpanFull(),
+                        TextEntry::make('replacement_reason')
+                            ->label('Motivo da substituição')
+                            ->visible(fn (CteDocument $record): bool => filled($record->replacement_reason))
+                            ->columnSpanFull(),
                         TextEntry::make('protocol')->label('Protocolo')->placeholder('—'),
                         TextEntry::make('authorized_at')->label('Autorizado em')->dateTime('d/m/Y H:i')->timezone('America/Sao_Paulo')->placeholder('—'),
                     ]),

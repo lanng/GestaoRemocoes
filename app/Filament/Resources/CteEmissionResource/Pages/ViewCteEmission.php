@@ -7,6 +7,7 @@ use App\Models\CteDocument;
 use App\Models\CteDocumentNfe;
 use App\Services\Cte\EditRejectedCteDocument;
 use App\Services\Cte\QueueCteDocumentEmission;
+use App\Services\Cte\ReconcileCteDocumentWithSefaz;
 use App\Services\Cte\RemoveDraftCteDocument;
 use App\Services\Cte\UpdateGeneralCargoCteDraft;
 use App\Services\Dfe\CancelCteDocument;
@@ -38,6 +39,59 @@ class ViewCteEmission extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            Actions\Action::make('consultSefazReconciliation')
+                ->label('Consultar na SEFAZ')
+                ->icon('heroicon-o-magnifying-glass')
+                ->color('warning')
+                ->visible(fn (): bool => app(ReconcileCteDocumentWithSefaz::class)->canConsult($this->emission()))
+                ->requiresConfirmation()
+                ->modalHeading('Consultar situação deste CT-e na SEFAZ?')
+                ->modalDescription('O sistema consultará a chave de acesso diretamente na SEFAZ. Se estiver autorizado, o protocolo será recuperado; se não constar na SEFAZ (cStat 217), o documento será liberado para edição, reenvio ou marcação como substituído.')
+                ->action(function (): void {
+                    try {
+                        $result = app(ReconcileCteDocumentWithSefaz::class)->handle($this->emission());
+                    } catch (DomainException $exception) {
+                        Notification::make()
+                            ->title('Não foi possível consultar o CT-e na SEFAZ.')
+                            ->body($exception->getMessage())
+                            ->danger()
+                            ->send();
+
+                        return;
+                    }
+
+                    $this->refreshDocument();
+
+                    if ($result['outcome'] === 'authorized') {
+                        Notification::make()
+                            ->title('Autorização recuperada da SEFAZ.')
+                            ->body('O protocolo, XML e DACTE foram registrados neste CT-e.')
+                            ->success()
+                            ->send();
+
+                        return;
+                    }
+
+                    if ($result['outcome'] === 'not_found') {
+                        Notification::make()
+                            ->title('CT-e não consta na SEFAZ (cStat 217).')
+                            ->body('O documento foi liberado: você pode editar e reenviar mantendo este número ou marcá-lo como substituído.')
+                            ->success()
+                            ->send();
+
+                        return;
+                    }
+
+                    Notification::make()
+                        ->title('Consulta retornou situação não conclusiva.')
+                        ->body(trim(sprintf(
+                            'cStat %s — %s',
+                            (string) ($result['response']->cStat ?? '—'),
+                            (string) ($result['response']->xMotivo ?? 'Verifique o retorno da SEFAZ.'),
+                        )))
+                        ->warning()
+                        ->send();
+                }),
             Actions\Action::make('editRejectedCte')
                 ->label('Editar CT-e rejeitado')
                 ->icon('heroicon-o-pencil-square')
@@ -93,6 +147,43 @@ class ViewCteEmission extends ViewRecord
                     Notification::make()
                         ->title('CT-e reenfileirado com o mesmo número.')
                         ->body('O processamento será atualizado nesta página.')
+                        ->success()
+                        ->send();
+                }),
+            Actions\Action::make('supersedeRejectedCte')
+                ->label('Marcar como substituído')
+                ->icon('heroicon-o-archive-box')
+                ->color('gray')
+                ->visible(fn (): bool => app(EditRejectedCteDocument::class)->canSupersede($this->emission()))
+                ->form([
+                    Textarea::make('reason')
+                        ->label('Motivo da substituição')
+                        ->rows(3)
+                        ->minLength(5)
+                        ->maxLength(255)
+                        ->required()
+                        ->placeholder('Ex.: Substituído pelo CT-e 3303 após queda na SEFAZ.'),
+                ])
+                ->requiresConfirmation()
+                ->modalHeading('Marcar CT-e como substituído?')
+                ->modalDescription('O registro permanecerá no histórico para revisão com status “Substituído” e não poderá mais ser reenviado. As NF-es arquivadas são preservadas.')
+                ->action(function (array $data): void {
+                    try {
+                        app(EditRejectedCteDocument::class)->supersede($this->emission(), (string) $data['reason']);
+                    } catch (DomainException $exception) {
+                        Notification::make()
+                            ->title('Não foi possível marcar o CT-e como substituído.')
+                            ->body($exception->getMessage())
+                            ->danger()
+                            ->send();
+
+                        return;
+                    }
+
+                    $this->refreshDocument();
+
+                    Notification::make()
+                        ->title('CT-e marcado como substituído.')
                         ->success()
                         ->send();
                 }),
