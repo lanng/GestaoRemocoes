@@ -122,7 +122,7 @@ class BuildCteXml
             .($isGeneralCargo ? $this->optionalPartyGroup('receb', $snapshot, $isHomolog) : '')
             .$this->partyGroup('dest', $snapshot['dest'], $isHomolog, withFantasyName: false)
             .$this->freightGroup($snapshot, $freight)
-            .'<imp><ICMS><ICMSSN><CST>90</CST><indSN>1</indSN></ICMSSN></ICMS></imp>'
+            .'<imp><ICMS><ICMSSN><CST>90</CST><indSN>1</indSN></ICMSSN></ICMS><vTotDFe>'.$freight.'</vTotDFe></imp>'
             .'<infCTeNorm>'
             .$this->cargoGroup($snapshot)
             .$this->documentGroup($snapshot)

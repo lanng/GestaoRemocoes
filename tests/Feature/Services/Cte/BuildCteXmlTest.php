@@ -106,8 +106,9 @@ class BuildCteXmlTest extends TestCase
         $this->assertStringNotContainsString('<IE>110794302111</IE>', $xml);
         $this->assertStringContainsString('<IE>150046654114</IE>', $xml);
 
-        // Linha veículos: vPrest com Comp FRETE, infCarga FIPE/carta, infOutros.
+        // Linha veículos: vPrest com Comp FRETE, imp com vTotDFe, infCarga FIPE/carta, infOutros.
         $this->assertStringContainsString('<vPrest><vTPrest>898.45</vTPrest><vRec>898.45</vRec><Comp><xNome>FRETE</xNome><vComp>898.45</vComp></Comp></vPrest>', $xml);
+        $this->assertStringContainsString('<imp><ICMS><ICMSSN><CST>90</CST><indSN>1</indSN></ICMSSN></ICMS><vTotDFe>898.45</vTotDFe></imp>', $xml);
         $this->assertStringContainsString('<vCarga>139329.00</vCarga>', $xml);
         $this->assertStringContainsString('<proPred>AMAROK-PLACA:BDA4E98</proPred>', $xml);
         $this->assertStringContainsString('<xOutCat>T718089</xOutCat>', $xml);
@@ -127,6 +128,7 @@ class BuildCteXmlTest extends TestCase
 
         $this->assertStringContainsString('<CFOP>5353</CFOP>', $xml);
         $this->assertStringContainsString('<vPrest><vTPrest>3725.81</vTPrest><vRec>3725.81</vRec></vPrest>', $xml);
+        $this->assertStringContainsString('<imp><ICMS><ICMSSN><CST>90</CST><indSN>1</indSN></ICMSSN></ICMS><vTotDFe>3725.81</vTotDFe></imp>', $xml);
         $this->assertStringNotContainsString('<Comp>', $xml);
         $this->assertStringContainsString('<proPred>ETANOL HIDRATADO COMBUSTIVEL</proPred>', $xml);
         $this->assertStringContainsString('<infQ><cUnid>04</cUnid><tpMed>LITROS</tpMed><qCarga>21879.0000</qCarga></infQ>', $xml);
@@ -185,6 +187,7 @@ class BuildCteXmlTest extends TestCase
         $this->assertStringContainsString('<natOp>PREST SERV TRANSPORTE</natOp>', $xml);
         $this->assertStringContainsString('<indIEToma>9</indIEToma><toma3><toma>3</toma></toma3>', $xml);
         $this->assertStringContainsString('<vTPrest>5000.00</vTPrest><vRec>4800.00</vRec>', $xml);
+        $this->assertStringContainsString('<imp><ICMS><ICMSSN><CST>90</CST><indSN>1</indSN></ICMSSN></ICMS><vTotDFe>5000.00</vTotDFe></imp>', $xml);
         $this->assertStringContainsString('<Comp><xNome>FRETE</xNome><vComp>4500.00</vComp></Comp>', $xml);
         $this->assertStringContainsString('<Comp><xNome>PEDAGIO</xNome><vComp>500.00</vComp></Comp>', $xml);
         $this->assertStringContainsString('<vCarga>25000.00</vCarga><proPred>MAQUINAS AGRICOLAS</proPred><xOutCat>PECAS PESADAS</xOutCat>', $xml);

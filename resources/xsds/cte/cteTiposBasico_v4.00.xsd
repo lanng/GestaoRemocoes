@@ -4006,6 +4006,11 @@ Usar com série específica 920-969 para emitente pessoa física com inscrição
 											</xs:sequence>
 										</xs:complexType>
 									</xs:element>
+									<xs:element name="vTotDFe" type="TDec_1302" minOccurs="0">
+										<xs:annotation>
+											<xs:documentation>Valor total do documento fiscal (NT 2025.001 / NT 2026.004)</xs:documentation>
+										</xs:annotation>
+									</xs:element>
 								</xs:sequence>
 							</xs:complexType>
 						</xs:element>
