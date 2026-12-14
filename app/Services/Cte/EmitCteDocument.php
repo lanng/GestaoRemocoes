@@ -86,7 +86,18 @@ class EmitCteDocument
 
         $snapshot ??= $this->snapshotResolver->handle($document);
 
-        $built = $this->builder->handle($snapshot);
+        $reuseNumber = ! $hasPreviousAttemptArtifacts
+            && filled($document->cte_number)
+            && filled($document->series);
+
+        $built = $this->builder->handle(
+            snapshot: $snapshot,
+            number: $reuseNumber ? (int) $document->cte_number : null,
+            serie: $reuseNumber ? (int) $document->series : null,
+            cct: $reuseNumber && filled($document->access_key)
+                ? substr((string) $document->access_key, 35, 8)
+                : null,
+        );
 
         $signedXml = $this->signer()->sign(
             $built->xml,

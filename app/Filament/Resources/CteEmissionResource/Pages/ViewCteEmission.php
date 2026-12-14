@@ -5,6 +5,7 @@ namespace App\Filament\Resources\CteEmissionResource\Pages;
 use App\Filament\Resources\CteEmissionResource;
 use App\Models\CteDocument;
 use App\Models\CteDocumentNfe;
+use App\Services\Cte\EditRejectedCteDocument;
 use App\Services\Cte\QueueCteDocumentEmission;
 use App\Services\Cte\RemoveDraftCteDocument;
 use App\Services\Cte\UpdateGeneralCargoCteDraft;
@@ -13,6 +14,7 @@ use App\Services\Dfe\DfeDocumentStore;
 use App\Services\Dfe\GenerateDactePdf;
 use DomainException;
 use Filament\Actions;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -36,6 +38,64 @@ class ViewCteEmission extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            Actions\Action::make('editRejectedCte')
+                ->label('Editar CT-e rejeitado')
+                ->icon('heroicon-o-pencil-square')
+                ->visible(fn (): bool => app(EditRejectedCteDocument::class)->canEdit($this->emission()))
+                ->fillForm(fn (): array => app(EditRejectedCteDocument::class)->formData($this->emission()))
+                ->form(fn (): array => $this->rejectedEditFormSchema())
+                ->modalHeading('Editar CT-e rejeitado')
+                ->modalDescription('Atualiza os dados do CT-e rejeitado preservando o número e a série. Nenhuma emissão é iniciada automaticamente.')
+                ->action(function (array $data): void {
+                    try {
+                        app(EditRejectedCteDocument::class)->save($this->emission(), $data);
+                    } catch (DomainException $exception) {
+                        Notification::make()
+                            ->title('Não foi possível editar o CT-e rejeitado.')
+                            ->body($exception->getMessage())
+                            ->danger()
+                            ->send();
+
+                        return;
+                    }
+
+                    $this->refreshDocument();
+
+                    Notification::make()
+                        ->title('CT-e rejeitado atualizado.')
+                        ->body('Revise os dados e clique em “Reenviar CT-e” para transmitir com o mesmo número.')
+                        ->success()
+                        ->send();
+                }),
+            Actions\Action::make('retryRejectedCte')
+                ->label('Reenviar CT-e')
+                ->icon('heroicon-o-paper-airplane')
+                ->color('primary')
+                ->visible(fn (): bool => app(EditRejectedCteDocument::class)->canRetry($this->emission()))
+                ->requiresConfirmation()
+                ->modalHeading('Reenviar CT-e rejeitado?')
+                ->modalDescription('O CT-e será reenviado à SEFAZ com os dados salvos, mantendo o mesmo número e série.')
+                ->action(function (): void {
+                    try {
+                        app(EditRejectedCteDocument::class)->enqueue($this->emission());
+                    } catch (DomainException $exception) {
+                        Notification::make()
+                            ->title('Não foi possível reenviar o CT-e.')
+                            ->body($exception->getMessage())
+                            ->danger()
+                            ->send();
+
+                        return;
+                    }
+
+                    $this->refreshDocument();
+
+                    Notification::make()
+                        ->title('CT-e reenfileirado com o mesmo número.')
+                        ->body('O processamento será atualizado nesta página.')
+                        ->success()
+                        ->send();
+                }),
             Actions\Action::make('editGeneralCargoDraft')
                 ->label('Editar carga e CFOP')
                 ->icon('heroicon-o-pencil-square')
@@ -279,6 +339,60 @@ class ViewCteEmission extends ViewRecord
     {
         return data_get($this->emission()->snapshot, 'line') === 'general_cargo'
             && app(RemoveDraftCteDocument::class)->canRemove($this->emission());
+    }
+
+    /** @return list<\Filament\Forms\Components\Component> */
+    private function rejectedEditFormSchema(): array
+    {
+        if (data_get($this->emission()->snapshot, 'line') === 'general_cargo') {
+            return [
+                TextInput::make('cfop')
+                    ->label('CFOP')
+                    ->maxLength(4)
+                    ->helperText('Em rota SP para outra UF, escolha o CFOP de transporte conforme a operação.'),
+                Money::make('freight.total')->label('Valor total da prestação')->required(),
+                Money::make('freight.receivable')->label('Valor a receber')->required(),
+                Money::make('cargo.value')->label('Valor total da carga')->required(),
+                TextInput::make('cargo.predominant_product')->label('Produto predominante')->required()->maxLength(60),
+                TextInput::make('cargo.other_category')->label('Outras características')->maxLength(30),
+                Repeater::make('cargo.measurements')
+                    ->label('Medidas da carga')
+                    ->helperText('Informe PESO ESTIMADO em kg (unidade 01) ou VEICULOS/UNIDADES transportados (unidade 03). Peso estimado não é peso aferido.')
+                    ->schema([
+                        Select::make('unit')
+                            ->label('Unidade')
+                            ->options([
+                                '00' => 'm³',
+                                '01' => 'kg',
+                                '02' => 'toneladas',
+                                '03' => 'unidades',
+                                '04' => 'litros',
+                                '05' => 'MMBTU',
+                            ])
+                            ->required(),
+                        TextInput::make('measure')
+                            ->label('Descrição da medida')
+                            ->placeholder('PESO ESTIMADO, VEICULOS ou UNIDADES')
+                            ->required()
+                            ->maxLength(20),
+                        TextInput::make('quantity')->label('Quantidade')->numeric()->required(),
+                    ])
+                    ->minItems(1)
+                    ->columns(3),
+            ];
+        }
+
+        return [
+            Money::make('freight_value')
+                ->label('Valor do frete')
+                ->required(),
+            DatePicker::make('delivery_date')
+                ->label('Previsão de entrega')
+                ->required()
+                ->native(false)
+                ->displayFormat('d/m/Y')
+                ->minDate(now('America/Sao_Paulo')->toDateString()),
+        ];
     }
 
     private function downloadXml(): StreamedResponse

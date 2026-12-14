@@ -31,13 +31,15 @@ class BuildCteXml
     /**
      * @param  array<string, mixed>  $snapshot
      */
-    public function handle(array $snapshot): BuiltCte
+    public function handle(array $snapshot, ?int $number = null, ?int $serie = null, ?string $cct = null): BuiltCte
     {
         $this->assertSnapshotComplete($snapshot);
 
-        $serie = (int) config('dfe.cte.serie');
-        $number = $this->allocator->handle();
-        $cct = str_pad((string) random_int(0, 99999999), 8, '0', STR_PAD_LEFT);
+        $serie ??= (int) config('dfe.cte.serie');
+        $number ??= $this->allocator->handle();
+        $cct = $cct !== null && preg_match('/^\d{8}$/', $cct)
+            ? $cct
+            : str_pad((string) random_int(0, 99999999), 8, '0', STR_PAD_LEFT);
 
         $accessKey = $this->accessKey->build(
             cnpj: (string) config('dfe.emit.cnpj'),
