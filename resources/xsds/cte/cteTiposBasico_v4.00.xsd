@@ -4006,6 +4006,63 @@ Usar com série específica 920-969 para emitente pessoa física com inscrição
 											</xs:sequence>
 										</xs:complexType>
 									</xs:element>
+									<xs:element name="IBSCBS" minOccurs="0">
+										<xs:annotation>
+											<xs:documentation>Grupo de informações do IBS e da CBS (NT 2025.001 / NT 2026.005)</xs:documentation>
+										</xs:annotation>
+										<xs:complexType>
+											<xs:sequence>
+												<xs:element name="CST">
+													<xs:simpleType>
+														<xs:restriction base="xs:string">
+															<xs:pattern value="[0-9]{3}"/>
+														</xs:restriction>
+													</xs:simpleType>
+												</xs:element>
+												<xs:element name="cClassTrib">
+													<xs:simpleType>
+														<xs:restriction base="xs:string">
+															<xs:pattern value="[0-9]{6}"/>
+														</xs:restriction>
+													</xs:simpleType>
+												</xs:element>
+												<xs:element name="gTribSN" minOccurs="0">
+													<xs:complexType>
+														<xs:sequence>
+															<xs:element name="gIBSSN" minOccurs="0">
+																<xs:complexType>
+																	<xs:sequence>
+																		<xs:element name="pIBSSN">
+																			<xs:simpleType>
+																				<xs:restriction base="xs:string">
+																					<xs:pattern value="0|0\.[0-9]{2,4}|[1-9]{1}[0-9]{0,2}(\.[0-9]{2,4})?"/>
+																				</xs:restriction>
+																			</xs:simpleType>
+																		</xs:element>
+																		<xs:element name="vIBSSN" type="TDec_1302"/>
+																	</xs:sequence>
+																</xs:complexType>
+															</xs:element>
+															<xs:element name="gCBSSN" minOccurs="0">
+																<xs:complexType>
+																	<xs:sequence>
+																		<xs:element name="pCBSSN">
+																			<xs:simpleType>
+																				<xs:restriction base="xs:string">
+																					<xs:pattern value="0|0\.[0-9]{2,4}|[1-9]{1}[0-9]{0,2}(\.[0-9]{2,4})?"/>
+																				</xs:restriction>
+																			</xs:simpleType>
+																		</xs:element>
+																		<xs:element name="vCBSSN" type="TDec_1302"/>
+																	</xs:sequence>
+																</xs:complexType>
+															</xs:element>
+														</xs:sequence>
+													</xs:complexType>
+												</xs:element>
+											</xs:sequence>
+										</xs:complexType>
+									</xs:element>
 									<xs:element name="vTotDFe" type="TDec_1302" minOccurs="0">
 										<xs:annotation>
 											<xs:documentation>Valor total do documento fiscal (NT 2025.001 / NT 2026.004)</xs:documentation>

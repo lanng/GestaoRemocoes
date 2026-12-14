@@ -106,9 +106,9 @@ class BuildCteXmlTest extends TestCase
         $this->assertStringNotContainsString('<IE>110794302111</IE>', $xml);
         $this->assertStringContainsString('<IE>150046654114</IE>', $xml);
 
-        // Linha veículos: vPrest com Comp FRETE, imp com vTotDFe, infCarga FIPE/carta, infOutros.
+        // Linha veículos: vPrest com Comp FRETE, imp com IBSCBS/gTribSN e vTotDFe, infCarga FIPE/carta, infOutros.
         $this->assertStringContainsString('<vPrest><vTPrest>898.45</vTPrest><vRec>898.45</vRec><Comp><xNome>FRETE</xNome><vComp>898.45</vComp></Comp></vPrest>', $xml);
-        $this->assertStringContainsString('<imp><ICMS><ICMSSN><CST>90</CST><indSN>1</indSN></ICMSSN></ICMS><vTotDFe>898.45</vTotDFe></imp>', $xml);
+        $this->assertStringContainsString('<imp><ICMS><ICMSSN><CST>90</CST><indSN>1</indSN></ICMSSN></ICMS><IBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib><gTribSN><gIBSSN><pIBSSN>0.0000</pIBSSN><vIBSSN>0.00</vIBSSN></gIBSSN><gCBSSN><pCBSSN>0.0000</pCBSSN><vCBSSN>0.00</vCBSSN></gCBSSN></gTribSN></IBSCBS><vTotDFe>898.45</vTotDFe></imp>', $xml);
         $this->assertStringContainsString('<vCarga>139329.00</vCarga>', $xml);
         $this->assertStringContainsString('<proPred>AMAROK-PLACA:BDA4E98</proPred>', $xml);
         $this->assertStringContainsString('<xOutCat>T718089</xOutCat>', $xml);
@@ -128,12 +128,29 @@ class BuildCteXmlTest extends TestCase
 
         $this->assertStringContainsString('<CFOP>5353</CFOP>', $xml);
         $this->assertStringContainsString('<vPrest><vTPrest>3725.81</vTPrest><vRec>3725.81</vRec></vPrest>', $xml);
-        $this->assertStringContainsString('<imp><ICMS><ICMSSN><CST>90</CST><indSN>1</indSN></ICMSSN></ICMS><vTotDFe>3725.81</vTotDFe></imp>', $xml);
+        $this->assertStringContainsString('<imp><ICMS><ICMSSN><CST>90</CST><indSN>1</indSN></ICMSSN></ICMS><IBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib><gTribSN><gIBSSN><pIBSSN>0.0000</pIBSSN><vIBSSN>0.00</vIBSSN></gIBSSN><gCBSSN><pCBSSN>0.0000</pCBSSN><vCBSSN>0.00</vCBSSN></gCBSSN></gTribSN></IBSCBS><vTotDFe>3725.81</vTotDFe></imp>', $xml);
         $this->assertStringNotContainsString('<Comp>', $xml);
         $this->assertStringContainsString('<proPred>ETANOL HIDRATADO COMBUSTIVEL</proPred>', $xml);
         $this->assertStringContainsString('<infQ><cUnid>04</cUnid><tpMed>LITROS</tpMed><qCarga>21879.0000</qCarga></infQ>', $xml);
         $this->assertStringContainsString('<infDoc><infNFe><chave>35260945483450002164550010004300881365784943</chave><dPrev>2026-10-02</dPrev></infNFe></infDoc>', $xml);
         $this->assertStringNotContainsString('<xOutCat>', $xml);
+    }
+
+    public function test_calculates_gtribsn_values_when_configured_rates_are_positive(): void
+    {
+        config([
+            'dfe.cte.ibscbs_cst' => '000',
+            'dfe.cte.ibscbs_class_trib' => '000001',
+            'dfe.cte.ibssn_rate' => '0.1000',
+            'dfe.cte.cbssn_rate' => '0.9000',
+        ]);
+
+        $built = $this->signed($this->tankSnapshot());
+
+        $this->assertStringContainsString(
+            '<IBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib><gTribSN><gIBSSN><pIBSSN>0.1000</pIBSSN><vIBSSN>3.73</vIBSSN></gIBSSN><gCBSSN><pCBSSN>0.9000</pCBSSN><vCBSSN>33.53</vCBSSN></gCBSSN></gTribSN></IBSCBS><vTotDFe>3725.81</vTotDFe>',
+            $built->xml,
+        );
     }
 
     /** @param array{ibge: string, name: string, uf: string} $origin */
@@ -187,7 +204,7 @@ class BuildCteXmlTest extends TestCase
         $this->assertStringContainsString('<natOp>PREST SERV TRANSPORTE</natOp>', $xml);
         $this->assertStringContainsString('<indIEToma>9</indIEToma><toma3><toma>3</toma></toma3>', $xml);
         $this->assertStringContainsString('<vTPrest>5000.00</vTPrest><vRec>4800.00</vRec>', $xml);
-        $this->assertStringContainsString('<imp><ICMS><ICMSSN><CST>90</CST><indSN>1</indSN></ICMSSN></ICMS><vTotDFe>5000.00</vTotDFe></imp>', $xml);
+        $this->assertStringContainsString('<imp><ICMS><ICMSSN><CST>90</CST><indSN>1</indSN></ICMSSN></ICMS><IBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib><gTribSN><gIBSSN><pIBSSN>0.0000</pIBSSN><vIBSSN>0.00</vIBSSN></gIBSSN><gCBSSN><pCBSSN>0.0000</pCBSSN><vCBSSN>0.00</vCBSSN></gCBSSN></gTribSN></IBSCBS><vTotDFe>5000.00</vTotDFe></imp>', $xml);
         $this->assertStringContainsString('<Comp><xNome>FRETE</xNome><vComp>4500.00</vComp></Comp>', $xml);
         $this->assertStringContainsString('<Comp><xNome>PEDAGIO</xNome><vComp>500.00</vComp></Comp>', $xml);
         $this->assertStringContainsString('<vCarga>25000.00</vCarga><proPred>MAQUINAS AGRICOLAS</proPred><xOutCat>PECAS PESADAS</xOutCat>', $xml);

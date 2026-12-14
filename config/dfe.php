@@ -73,6 +73,11 @@ return [
         'verProc' => env('DFE_CTE_VER_PROC', 'Sistema interno 1.0'),
         // Peso default por veículo na linha de remoção (qCarga do infQ).
         'default_weight_kg' => env('DFE_CTE_DEFAULT_WEIGHT_KG', '2000.0000'),
+        // NT 2026.005 (Simples Nacional — IBS/CBS sem regime regular / gTribSN).
+        'ibscbs_cst' => env('DFE_CTE_IBSCBS_CST', '000'),
+        'ibscbs_class_trib' => env('DFE_CTE_IBSCBS_CLASS_TRIB', '000001'),
+        'ibssn_rate' => env('DFE_CTE_IBSSN_RATE', '0.0000'),
+        'cbssn_rate' => env('DFE_CTE_CBSSN_RATE', '0.0000'),
     ],
 
     // Nomes abreviados/alternativos dos registros mapeados para a base IBGE local.

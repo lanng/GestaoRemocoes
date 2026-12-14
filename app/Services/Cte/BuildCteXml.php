@@ -124,7 +124,7 @@ class BuildCteXml
             .($isGeneralCargo ? $this->optionalPartyGroup('receb', $snapshot, $isHomolog) : '')
             .$this->partyGroup('dest', $snapshot['dest'], $isHomolog, withFantasyName: false)
             .$this->freightGroup($snapshot, $freight)
-            .'<imp><ICMS><ICMSSN><CST>90</CST><indSN>1</indSN></ICMSSN></ICMS><vTotDFe>'.$freight.'</vTotDFe></imp>'
+            .$this->taxGroup($freight)
             .'<infCTeNorm>'
             .$this->cargoGroup($snapshot)
             .$this->documentGroup($snapshot)
@@ -417,6 +417,30 @@ class BuildCteXml
         }
 
         return $group.'</vPrest>';
+    }
+
+    private function taxGroup(string $freight): string
+    {
+        $cst = (string) config('dfe.cte.ibscbs_cst', '000');
+        $classTrib = (string) config('dfe.cte.ibscbs_class_trib', '000001');
+        $ibsRate = (float) str_replace(',', '.', (string) config('dfe.cte.ibssn_rate', '0.0000'));
+        $cbsRate = (float) str_replace(',', '.', (string) config('dfe.cte.cbssn_rate', '0.0000'));
+        $freightValue = (float) $freight;
+        $ibsValue = round(($freightValue * $ibsRate) / 100, 2);
+        $cbsValue = round(($freightValue * $cbsRate) / 100, 2);
+
+        return '<imp>'
+            .'<ICMS><ICMSSN><CST>90</CST><indSN>1</indSN></ICMSSN></ICMS>'
+            .'<IBSCBS>'
+            .'<CST>'.e($cst).'</CST>'
+            .'<cClassTrib>'.e($classTrib).'</cClassTrib>'
+            .'<gTribSN>'
+            .'<gIBSSN><pIBSSN>'.$this->decimal($ibsRate, 4).'</pIBSSN><vIBSSN>'.$this->decimal($ibsValue, 2).'</vIBSSN></gIBSSN>'
+            .'<gCBSSN><pCBSSN>'.$this->decimal($cbsRate, 4).'</pCBSSN><vCBSSN>'.$this->decimal($cbsValue, 2).'</vCBSSN></gCBSSN>'
+            .'</gTribSN>'
+            .'</IBSCBS>'
+            .'<vTotDFe>'.$freight.'</vTotDFe>'
+            .'</imp>';
     }
 
     /**
