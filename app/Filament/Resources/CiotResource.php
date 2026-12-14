@@ -449,7 +449,7 @@ class CiotResource extends Resource
                     ->visible(fn (Ciot $record): bool => in_array($record->status, [CiotStatusEnum::DRAFT, CiotStatusEnum::FAILED], true))
                     ->requiresConfirmation()
                     ->modalHeading('Emitir CIOT na ANTT')
-                    ->modalDescription('O CIOT será enviado para a ANTT em segundo plano com retry automático.')
+                    ->modalDescription('O CIOT será enviado para a ANTT em segundo plano com nova tentativa automática.')
                     ->action(function (Ciot $record): void {
                         $result = app(EmitCiotDeclaration::class)->enqueue($record);
 

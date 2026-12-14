@@ -40,4 +40,24 @@ class MdfeEvent extends Model
         return $this->status === 'rejected_retryable'
             && in_array((string) $this->error_code, self::CORRECTABLE_REJECTION_CODES, true);
     }
+
+    public function statusLabel(): string
+    {
+        return self::labelForStatus($this->status);
+    }
+
+    public static function labelForStatus(?string $status): string
+    {
+        return match ($status) {
+            'pending' => 'Pendente',
+            'registered' => 'Registrado',
+            'rejected' => 'Rejeitado',
+            'rejected_retryable' => 'Rejeitado (corrigível)',
+            'reconciliation_required' => 'Reconciliação necessária',
+            'duplicate_reconciliation' => 'Duplicidade (reconciliação)',
+            'already_closed' => 'Já encerrado',
+            'already_cancelled' => 'Já cancelado',
+            default => $status ?? '—',
+        };
+    }
 }

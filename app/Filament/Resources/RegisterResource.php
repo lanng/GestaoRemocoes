@@ -353,7 +353,7 @@ class RegisterResource extends Resource
                                 }
                             }
                         })
-                        ->helperText('Faça upload do PDF para tentar preencher os campos automaticamente.'),
+                        ->helperText('Envie o PDF para tentar preencher os campos automaticamente.'),
                     Textarea::make('notes')
                         ->label('Observações')
                         ->maxLength(1500)
@@ -1163,10 +1163,10 @@ class RegisterResource extends Resource
     {
         $form = [
             Select::make('execution_mode')
-                ->label('Modo de execucao')
+                ->label('Modo de execução')
                 ->options([
-                    'dry_run' => 'Dry-run (sem autorizacao fiscal)',
-                    'live' => 'Emissao real',
+                    'dry_run' => 'Simulação (sem autorização fiscal)',
+                    'live' => 'Emissão real',
                 ])
                 ->default('dry_run')
                 ->required(),

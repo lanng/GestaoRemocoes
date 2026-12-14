@@ -54,7 +54,7 @@ class AdminPanelProvider extends PanelProvider
                 'Emissões',
                 'Financeiro',
                 'Cadastro',
-                'System',
+                'Sistema',
             ])
             ->pages([
                 Dashboard::class,

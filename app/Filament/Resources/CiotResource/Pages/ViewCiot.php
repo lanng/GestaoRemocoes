@@ -31,7 +31,7 @@ class ViewCiot extends ViewRecord
                     || $this->getRecord()->status === CiotStatusEnum::FAILED)
                 ->requiresConfirmation()
                 ->modalHeading('Emitir CIOT na ANTT')
-                ->modalDescription('A declaração será enviada agora; o botão fica em loading até a resposta da ANTT.')
+                ->modalDescription('A declaração será enviada agora; aguarde o carregamento até a resposta da ANTT.')
                 ->action(function (): void {
                     $result = app(EmitCiotDeclaration::class)->emit($this->getRecord());
 

@@ -493,7 +493,7 @@ class CiotResourceTest extends TestCase
 
         $this->assertNotificationSent(
             'CIOT salvo — emissão em processamento',
-            'A ANTT não respondeu agora; a emissão ficou na fila com retry automático.',
+            'A ANTT não respondeu agora; a emissão ficou na fila com nova tentativa automática.',
             'warning',
         );
 
@@ -580,7 +580,7 @@ class CiotResourceTest extends TestCase
 
         $this->assertNotificationSent(
             'Emissão em processamento',
-            'A ANTT não respondeu agora; a emissão ficou na fila com retry automático.',
+            'A ANTT não respondeu agora; a emissão ficou na fila com nova tentativa automática.',
             'warning',
         );
 

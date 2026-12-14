@@ -131,7 +131,9 @@ class ViewRegisterAction
                 Section::make('Observações')
                     ->columnSpanFull()
                     ->schema([
-                        TextEntry::make('notes')->placeholder('Não informado'),
+                        TextEntry::make('notes')
+                            ->hiddenLabel()
+                            ->placeholder('Não informado'),
                     ]),
                 Section::make('Revisão de integração')
                     ->columnSpanFull()

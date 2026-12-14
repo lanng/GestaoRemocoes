@@ -239,7 +239,7 @@ class CreateMdfeDocument extends Page implements HasForms
                             ->columnSpanFull(),
                         Toggle::make('homologation_fixture')
                             ->label('Usar dados sintéticos de seguro para homologação')
-                            ->helperText('Esses dados ficam somente no snapshot desta operação.')
+                            ->helperText('Esses dados ficam somente nos dados desta operação.')
                             ->visible(fn (): bool => (string) config('dfe.tp_amb') === '2'),
                         TextInput::make('fixture_insurer_name')
                             ->label('Nome da seguradora de teste')

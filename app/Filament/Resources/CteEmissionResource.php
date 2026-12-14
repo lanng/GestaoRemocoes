@@ -115,7 +115,10 @@ class CteEmissionResource extends Resource
                         TextEntry::make('snapshot.delivery_party.cep')->label('CEP')->placeholder('—'),
                         TextEntry::make('delivery_missing_fields')
                             ->label('Dados de entrega pendentes')
-                            ->state(fn (CteDocument $record): string => implode(', ', array_map('strval', (array) data_get($record->snapshot, 'delivery_missing_fields', []))))
+                            ->state(fn (CteDocument $record): string => implode(', ', array_map(
+                                fn (mixed $field): string => self::formatDeliveryField((string) $field),
+                                (array) data_get($record->snapshot, 'delivery_missing_fields', []),
+                            )))
                             ->placeholder('Nenhum')
                             ->columnSpanFull(),
                     ]),
@@ -221,7 +224,9 @@ class CteEmissionResource extends Resource
                         TextColumn::make('status')
                             ->label('Situação')
                             ->description('Processamento', position: 'above')
-                            ->badge(),
+                            ->badge()
+                            ->color(fn (CteDocumentStatusEnum $state): string => $state->color())
+                            ->formatStateUsing(fn (CteDocumentStatusEnum $state): string => $state->label()),
                         TextColumn::make('emitter')
                             ->label('Emissor')
                             ->description('Emissor', position: 'above')
@@ -425,6 +430,25 @@ class CteEmissionResource extends Resource
             '05' => 'Dutoviário',
             '06' => 'Multimodal',
             default => '—',
+        };
+    }
+
+    private static function formatDeliveryField(string $field): string
+    {
+        return match ($field) {
+            'cnpj' => 'CNPJ',
+            'cpf' => 'CPF',
+            'name' => 'Nome do local de entrega',
+            'ie' => 'Inscrição estadual',
+            'street' => 'Logradouro',
+            'number' => 'Número',
+            'complement' => 'Complemento',
+            'district' => 'Bairro',
+            'ibge' => 'Código IBGE do município',
+            'city' => 'Município',
+            'state' => 'UF',
+            'zipcode' => 'CEP',
+            default => $field,
         };
     }
 

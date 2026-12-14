@@ -48,15 +48,15 @@ class IntegrationInboxItemResource extends Resource
         return $infolist->schema([
             TextEntry::make('status')->label('Situação')->formatStateUsing(fn (IntegrationInboxItem $record): string => $record->statusLabel())->badge(),
             TextEntry::make('message_type')->label('Tipo')->formatStateUsing(fn (IntegrationInboxItem $record): string => $record->messageTypeLabel()),
-            TextEntry::make('source'),
-            TextEntry::make('external_id'),
-            TextEntry::make('sender'),
-            TextEntry::make('subject'),
+            TextEntry::make('source')->label('Origem'),
+            TextEntry::make('external_id')->label('ID externo'),
+            TextEntry::make('sender')->label('Remetente'),
+            TextEntry::make('subject')->label('Assunto'),
             TextEntry::make('extracted_data.cte_number')->label('CT-e do aviso')
                 ->visible(fn (IntegrationInboxItem $record): bool => $record->isCteError()),
             TextEntry::make('extracted_data.error_message')->label('Mensagem de erro')
                 ->visible(fn (IntegrationInboxItem $record): bool => $record->isCteError()),
-            TextEntry::make('received_at')->dateTime('d/m/Y H:i')->timezone('America/Sao_Paulo'),
+            TextEntry::make('received_at')->label('Recebido em')->dateTime('d/m/Y H:i')->timezone('America/Sao_Paulo'),
             TextEntry::make('extracted_vehicle_id')->label('ID veículo'),
             TextEntry::make('extracted_vehicle_plate')->label('Placa'),
             TextEntry::make('register.vehicle_id')->label('Registro associado'),
@@ -139,7 +139,7 @@ class IntegrationInboxItemResource extends Resource
             ->defaultSort('received_at', 'desc')
 
             ->filters([
-                Tables\Filters\SelectFilter::make('status')->options([
+                Tables\Filters\SelectFilter::make('status')->label('Status')->options([
                     'pending' => 'Pendente',
                     'processed' => 'Processado',
                     'alert' => 'Alerta',

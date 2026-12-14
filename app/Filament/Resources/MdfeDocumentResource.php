@@ -137,6 +137,7 @@ class MdfeDocumentResource extends Resource
                             ->formatStateUsing(fn (?string $state): string => match ($state) {
                                 'vehicle_removal' => 'Remoção de veículos',
                                 'tank_alcohol' => 'Tanque de álcool',
+                                'general_cargo' => 'Carga geral',
                                 default => $state ?? '—',
                             }),
                         TextEntry::make('snapshot.origin.name')->label('Origem')->placeholder('—'),
@@ -177,7 +178,10 @@ class MdfeDocumentResource extends Resource
                             ->schema([
                                 TextEntry::make('event_type')->label('Tipo'),
                                 TextEntry::make('attempt')->label('Tentativa'),
-                                TextEntry::make('status')->label('Resultado')->badge(),
+                                TextEntry::make('status')
+                                    ->label('Resultado')
+                                    ->formatStateUsing(fn (?string $state): string => MdfeEvent::labelForStatus($state))
+                                    ->badge(),
                                 TextEntry::make('protocol')->label('Protocolo')->placeholder('—'),
                                 TextEntry::make('error_code')->label('Código')->placeholder('—'),
                                 TextEntry::make('error_message')->label('Mensagem')->placeholder('—')->columnSpanFull(),
@@ -243,6 +247,7 @@ class MdfeDocumentResource extends Resource
                             ->formatStateUsing(fn (?string $state): string => match ($state) {
                                 'vehicle_removal' => 'Remoção de veículos',
                                 'tank_alcohol' => 'Tanque de álcool',
+                                'general_cargo' => 'Carga geral',
                                 default => $state ?? '—',
                             })
                             ->badge(),
@@ -292,7 +297,7 @@ class MdfeDocumentResource extends Resource
 
                                 return $event === null
                                     ? 'Não enviado'
-                                    : "#{$event->attempt} — {$event->status}".($event->error_code ? " ({$event->error_code})" : '');
+                                    : "#{$event->attempt} — {$event->statusLabel()}".($event->error_code ? " ({$event->error_code})" : '');
                             })
                             ->wrap()
                             ->placeholder('Não enviado'),
@@ -439,7 +444,7 @@ class MdfeDocumentResource extends Resource
             ->orderByDesc('created_at')
             ->get(['id', 'event_type', 'attempt', 'status'])
             ->mapWithKeys(fn (MdfeEvent $event): array => [
-                $event->id => sprintf('%s · tentativa %s · %s', $event->event_type, $event->attempt, $event->status),
+                $event->id => sprintf('%s · tentativa %s · %s', $event->event_type, $event->attempt, $event->statusLabel()),
             ])
             ->all();
     }

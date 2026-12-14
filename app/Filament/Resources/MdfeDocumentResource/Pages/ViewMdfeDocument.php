@@ -212,7 +212,7 @@ class ViewMdfeDocument extends ViewRecord
                     '%s · tentativa %s · %s',
                     $event->event_type,
                     $event->attempt,
-                    $event->status,
+                    $event->statusLabel(),
                 ),
             ])
             ->all();

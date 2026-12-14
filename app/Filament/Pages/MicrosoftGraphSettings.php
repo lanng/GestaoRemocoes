@@ -8,7 +8,7 @@ class MicrosoftGraphSettings extends Page
 {
     protected static ?string $navigationIcon = 'heroicon-o-envelope';
 
-    protected static ?string $navigationGroup = 'System';
+    protected static ?string $navigationGroup = 'Sistema';
 
     protected static ?string $navigationLabel = 'Outlook';
 

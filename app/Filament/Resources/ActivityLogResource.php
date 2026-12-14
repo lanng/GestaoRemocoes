@@ -20,7 +20,13 @@ class ActivityLogResource extends Resource
 
     protected static ?string $navigationIcon = 'heroicon-o-clipboard-document-list';
 
-    protected static ?string $navigationGroup = 'System';
+    protected static ?string $navigationGroup = 'Sistema';
+
+    protected static ?string $navigationLabel = 'Logs de atividades';
+
+    protected static ?string $modelLabel = 'Log de atividade';
+
+    protected static ?string $pluralModelLabel = 'Logs de atividades';
 
     protected static ?int $navigationSort = 99;
 
@@ -45,12 +51,16 @@ class ActivityLogResource extends Resource
                 Forms\Components\MorphToSelect::make('subject')
                     ->label('Veículo')
                     ->types([
-                        Forms\Components\MorphToSelect\Type::make(Register::class)->titleAttribute('vehicle_plate'),
+                        Forms\Components\MorphToSelect\Type::make(Register::class)
+                            ->label('Registro')
+                            ->titleAttribute('vehicle_plate'),
                     ]),
                 Forms\Components\MorphToSelect::make('causer')
                     ->label('Usuário')
                     ->types([
-                        Forms\Components\MorphToSelect\Type::make(User::class)->titleAttribute('name'),
+                        Forms\Components\MorphToSelect\Type::make(User::class)
+                            ->label('Usuário')
+                            ->titleAttribute('name'),
                     ]),
                 Forms\Components\KeyValue::make('properties.old')
                     ->label('Valores Antigos')
@@ -85,12 +95,21 @@ class ActivityLogResource extends Resource
                     ->tooltip(fn (Activity $record): string => $record->description)
                     ->searchable(),
                 Tables\Columns\TextColumn::make('causer.name')
-                    ->label('User')
+                    ->label('Usuário')
                     ->sortable()
                     ->searchable(),
                 Tables\Columns\TextColumn::make('subject_type')
-                    ->label('Model')
-                    ->formatStateUsing(fn (string $state): string => class_basename($state))
+                    ->label('Entidade')
+                    ->formatStateUsing(fn (string $state): string => match (class_basename($state)) {
+                        'Register' => 'Registro',
+                        'Ciot' => 'CIOT',
+                        'User' => 'Usuário',
+                        'CteDocument' => 'CT-e',
+                        'MdfeDocument' => 'MDF-e',
+                        'PaymentBatch' => 'Lote de pagamento',
+                        'Company' => 'Empresa',
+                        default => class_basename($state),
+                    })
                     ->sortable()
                     ->searchable(),
             ])

@@ -17,7 +17,7 @@ class CiotEmissionNotice
         public readonly string $issuedTitle = 'CIOT emitido: ',
         public readonly string $enqueuedTitle = 'Emissão enfileirada.',
         public readonly string $queuedTitle = 'CIOT criado — emissão em processamento',
-        public readonly string $queuedBody = 'A ANTT não respondeu agora; a emissão ficou na fila com retry automático.',
+        public readonly string $queuedBody = 'A ANTT não respondeu agora; a emissão ficou na fila com nova tentativa automática.',
         public readonly string $rejectedTitle = 'Emissão rejeitada pela ANTT',
         public readonly string $invalidTitle = 'Falha ao emitir o CIOT',
         public readonly string $erroredTitle = 'Erro inesperado ao emitir o CIOT',
@@ -32,7 +32,7 @@ class CiotEmissionNotice
         return new self(
             issuedTitle: 'CIOT reemitido: ',
             queuedTitle: 'Reemissão em processamento',
-            queuedBody: 'A ANTT não respondeu agora; a reemissão ficou na fila com retry automático.',
+            queuedBody: 'A ANTT não respondeu agora; a reemissão ficou na fila com nova tentativa automática.',
             rejectedTitle: 'Reemissão rejeitada pela ANTT',
         );
     }

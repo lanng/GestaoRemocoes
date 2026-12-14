@@ -24,6 +24,12 @@ class DocumentsRelationManager extends RelationManager
 {
     protected static string $relationship = 'documents';
 
+    protected static ?string $title = 'Documentos';
+
+    protected static ?string $modelLabel = 'documento';
+
+    protected static ?string $pluralModelLabel = 'documentos';
+
     private ?array $partyChecks = null;
 
     public function refreshPartyReview(): void

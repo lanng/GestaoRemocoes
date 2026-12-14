@@ -51,13 +51,13 @@ class NavigationGroupsTest extends TestCase
 
     public function test_outlook_is_grouped_under_system(): void
     {
-        $this->assertSame('System', MicrosoftGraphSettings::getNavigationGroup());
+        $this->assertSame('Sistema', MicrosoftGraphSettings::getNavigationGroup());
     }
 
     public function test_sidebar_groups_follow_the_requested_order(): void
     {
         $this->assertSame(
-            ['Emissões', 'Financeiro', 'Cadastro', 'System'],
+            ['Emissões', 'Financeiro', 'Cadastro', 'Sistema'],
             Filament::getPanel('admin')->getNavigationGroups(),
         );
     }
