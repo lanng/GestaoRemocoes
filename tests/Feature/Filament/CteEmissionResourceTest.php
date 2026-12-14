@@ -59,6 +59,40 @@ class CteEmissionResourceTest extends TestCase
             ->assertSee('Emissor antigo');
     }
 
+    public function test_superseded_ctes_follow_numbering_order_instead_of_staying_pinned_at_the_top(): void
+    {
+        $cte3301 = CteDocument::factory()->authorized()->create([
+            'emitter' => 'direct',
+            'cte_number' => '3301',
+            'authorized_at' => now()->subDays(3),
+        ]);
+        $cte3302Superseded = CteDocument::factory()->create([
+            'emitter' => 'direct',
+            'cte_number' => '3302',
+            'status' => CteDocumentStatusEnum::SUPERSEDED,
+            'fiscal_status' => FiscalDocumentStatusEnum::NOT_AUTHORIZED,
+            'authorized_at' => null,
+        ]);
+        $cte3303 = CteDocument::factory()->authorized()->create([
+            'emitter' => 'direct',
+            'cte_number' => '3303',
+            'authorized_at' => now()->subDay(),
+        ]);
+        $cte3304Rejected = CteDocument::factory()->create([
+            'emitter' => 'direct',
+            'cte_number' => '3304',
+            'status' => CteDocumentStatusEnum::REJECTED,
+            'fiscal_status' => FiscalDocumentStatusEnum::NOT_AUTHORIZED,
+            'authorized_at' => null,
+        ]);
+
+        Livewire::test(ListCteEmissions::class)
+            ->assertCanSeeTableRecords(
+                [$cte3304Rejected, $cte3303, $cte3302Superseded, $cte3301],
+                inOrder: true,
+            );
+    }
+
     public function test_empty_emission_list_still_offers_to_create_a_cte(): void
     {
         Livewire::test(ListCteEmissions::class)

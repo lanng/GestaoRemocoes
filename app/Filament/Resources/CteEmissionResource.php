@@ -311,7 +311,22 @@ class CteEmissionResource extends Resource
                         || filled($record->xml_path))
                     ->action(fn (CteDocument $record): ?StreamedResponse => self::downloadPdf($record)),
             ])
-            ->defaultSort('authorized_at', 'desc')
+            ->defaultSort(function (Builder $query, string $direction): Builder {
+                $driver = $query->getConnection()->getDriverName();
+                $numericNumber = match ($driver) {
+                    'mysql', 'mariadb' => "CAST(COALESCE(NULLIF(cte_number, ''), '0') AS UNSIGNED)",
+                    default => "CAST(COALESCE(NULLIF(cte_number, ''), '0') AS BIGINT)",
+                };
+
+                return $query
+                    ->orderByRaw(
+                        'CASE WHEN authorized_at IS NULL AND status <> ? THEN 0 ELSE 1 END ASC',
+                        [CteDocumentStatusEnum::SUPERSEDED->value],
+                    )
+                    ->orderByRaw("{$numericNumber} {$direction}")
+                    ->orderByRaw("COALESCE(authorized_at, created_at) {$direction}")
+                    ->orderBy('id', $direction);
+            }, 'desc')
             ->modifyQueryUsing(fn (Builder $query): Builder => $query
                 ->select([
                     'id',
@@ -322,6 +337,7 @@ class CteEmissionResource extends Resource
                     'access_key',
                     'snapshot',
                     'authorized_at',
+                    'created_at',
                     'xml_path',
                     'pdf_path',
                 ])
