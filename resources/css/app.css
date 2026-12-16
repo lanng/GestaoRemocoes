@@ -4,8 +4,169 @@
 @source '../../storage/framework/views/*.php';
 @source '../**/*.blade.php';
 @source '../**/*.js';
+@source '../**/*.ts';
+@source '../**/*.vue';
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-sans: 'Inter', ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --color-brand: #4358dd;
+    --color-brand-soft: #edf0ff;
+}
+
+:root {
+    --bg: #f6f8fc;
+    --surface: #ffffff;
+    --line: #e7ebf2;
+    --text: #243047;
+    --muted: #7b8496;
+    --accent: #4358dd;
+    --soft: #edf0ff;
+    --radius: 12px;
+
+    --good-text: #23856a;
+    --good-bg: #eaf6f0;
+    --bad-text: #b24a59;
+    --bad-bg: #fceef0;
+    --proc-text: #4e63ba;
+    --proc-bg: #edf1fc;
+    --warn-text: #9a6700;
+    --warn-bg: #fef6e4;
+    --neutral-text: #718095;
+    --neutral-bg: #eff2f6;
+}
+
+body {
+    font-family: var(--font-sans);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.mono {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+}
+
+.va-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+}
+
+.va-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border-radius: 7px;
+    padding: 8px 13px;
+    font-size: 12px;
+    font-weight: 600;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--text);
+    transition: background-color 0.12s, border-color 0.12s, opacity 0.12s;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.va-btn:hover:not(:disabled) {
+    background: var(--bg);
+    border-color: #d3dbe8;
+}
+.va-btn:disabled {
+    opacity: 0.48;
+    cursor: not-allowed;
+}
+.va-btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+}
+.va-btn-primary:hover:not(:disabled) {
+    background: #3649c6;
+    border-color: #3649c6;
+}
+.va-btn-good {
+    background: var(--good-bg);
+    border-color: #c3e6d8;
+    color: var(--good-text);
+}
+.va-btn-good:hover:not(:disabled) {
+    background: #d9f0e5;
+}
+.va-btn-warn {
+    background: var(--warn-bg);
+    border-color: #f3dcab;
+    color: var(--warn-text);
+}
+.va-btn-warn:hover:not(:disabled) {
+    background: #fbedcc;
+}
+.va-btn-danger {
+    background: var(--bad-bg);
+    border-color: #f2ccd2;
+    color: var(--bad-text);
+}
+.va-btn-danger:hover:not(:disabled) {
+    background: #f8dde2;
+}
+.va-btn-sm {
+    padding: 5px 9px;
+    font-size: 11px;
+    border-radius: 6px;
+}
+
+.va-input {
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 12px;
+    background: var(--surface);
+    color: var(--text);
+    width: 100%;
+}
+.va-input:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+.va-input:disabled {
+    background: var(--bg);
+    color: var(--muted);
+}
+
+.va-eyebrow {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.va-note {
+    border-radius: 8px;
+    padding: 11px 13px;
+    font-size: 11px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+}
+.va-note-warn {
+    background: var(--warn-bg);
+    border-color: #f3dcab;
+    color: var(--warn-text);
+}
+.va-note-bad {
+    background: var(--bad-bg);
+    border-color: #f2ccd2;
+    color: var(--bad-text);
+}
+.va-note-good {
+    background: var(--good-bg);
+    border-color: #c3e6d8;
+    color: var(--good-text);
+}
+.va-note-info {
+    background: var(--soft);
+    border-color: #cfd8ff;
+    color: var(--accent);
 }
