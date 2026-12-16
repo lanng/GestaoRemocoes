@@ -11,6 +11,8 @@ import {
     Truck,
     X,
 } from 'lucide-vue-next';
+import AnttFreightCalculator from '@/Components/AnttFreightCalculator.vue';
+import ConfirmModal from '@/Components/ConfirmModal.vue';
 import { initials } from '@/lib/format';
 import type { BreadcrumbItem, SharedProps } from '@/types/fiscal';
 
@@ -19,9 +21,7 @@ const props = defineProps<{
     breadcrumbs: BreadcrumbItem[];
 }>();
 
-const emit = defineEmits<{
-    openAnttCalculator: [];
-}>();
+const showAnttModal = ref(false);
 
 const page = usePage<{
     auth: SharedProps['auth'];
@@ -177,7 +177,7 @@ const adminLinks = [
                     <button
                         type="button"
                         class="va-btn va-btn-sm"
-                        @click="emit('openAnttCalculator')"
+                        @click="showAnttModal = true"
                     >
                         <Calculator class="h-3.5 w-3.5 text-[var(--accent)]" />
                         <span>Calculadora ANTT</span>
@@ -223,6 +223,21 @@ const adminLinks = [
             </button>
         </div>
     </div>
+
+    <ConfirmModal
+        :open="showAnttModal"
+        eyebrow="Calculadora Rápida · ANTT"
+        title="Piso Mínimo de Frete ANTT"
+        max-width="lg"
+        @close="showAnttModal = false"
+    >
+        <AnttFreightCalculator :show-apply-button="false" initial-distance-km="500,00" />
+        <template #footer>
+            <button type="button" class="va-btn va-btn-primary" @click="showAnttModal = false">
+                Fechar
+            </button>
+        </template>
+    </ConfirmModal>
 
     <slot name="global-modals" />
 </template>
