@@ -4,6 +4,7 @@ use App\Http\Controllers\App\Fiscal\CiotController;
 use App\Http\Controllers\App\Fiscal\CteBatchController;
 use App\Http\Controllers\App\Fiscal\CteController;
 use App\Http\Controllers\App\Fiscal\FiscalUtilityController;
+use App\Http\Controllers\App\Fiscal\MdfeController;
 use App\Http\Controllers\MicrosoftGraphAuthorizationController;
 use Illuminate\Support\Facades\Route;
 
@@ -16,6 +17,8 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/microsoft/graph/callback', [MicrosoftGraphAuthorizationController::class, 'callback']);
 
     Route::prefix('app')->name('app.')->group(function (): void {
+        Route::get('/', fn () => redirect()->route('app.fiscal.mdfe.index'))->name('home');
+
         Route::prefix('api')->name('api.')->group(function (): void {
             Route::get('/antt-freight/bootstrap', [FiscalUtilityController::class, 'anttBootstrap'])->name('antt.bootstrap');
             Route::post('/antt-freight/calculate', [FiscalUtilityController::class, 'calculateAnttFreight'])->name('antt.calculate');
@@ -50,6 +53,21 @@ Route::middleware('auth')->group(function (): void {
             Route::post('/cte/{cteDocument}/cancelar', [CteController::class, 'cancel'])->name('cte.cancel');
             Route::get('/cte/{cteDocument}/xml', [CteController::class, 'downloadXml'])->name('cte.xml');
             Route::get('/cte/{cteDocument}/dacte', [CteController::class, 'downloadDacte'])->name('cte.dacte');
+
+            Route::get('/mdfe', [MdfeController::class, 'index'])->name('mdfe.index');
+            Route::get('/mdfe/novo', [MdfeController::class, 'create'])->name('mdfe.create');
+            Route::post('/mdfe', [MdfeController::class, 'store'])->name('mdfe.store');
+            Route::post('/mdfe/xmls-periodo', [MdfeController::class, 'downloadXmlsByPeriod'])->name('mdfe.download-xmls');
+            Route::get('/mdfe/{mdfeDocument}', [MdfeController::class, 'show'])->name('mdfe.show');
+            Route::post('/mdfe/{mdfeDocument}/encerrar', [MdfeController::class, 'close'])->name('mdfe.close');
+            Route::post('/mdfe/{mdfeDocument}/retomar-ciot', [MdfeController::class, 'resumeCiotClosure'])->name('mdfe.resume-ciot');
+            Route::post('/mdfe/{mdfeDocument}/cancelar', [MdfeController::class, 'cancel'])->name('mdfe.cancel');
+            Route::post('/mdfe/{mdfeDocument}/reenviar', [MdfeController::class, 'retry'])->name('mdfe.retry');
+            Route::post('/mdfe/{mdfeDocument}/conciliar', [MdfeController::class, 'reconcile'])->name('mdfe.reconcile');
+            Route::delete('/mdfe/{mdfeDocument}', [MdfeController::class, 'destroy'])->name('mdfe.destroy');
+            Route::get('/mdfe/{mdfeDocument}/xml', [MdfeController::class, 'downloadXml'])->name('mdfe.xml');
+            Route::get('/mdfe/{mdfeDocument}/damdfe', [MdfeController::class, 'downloadDamdfe'])->name('mdfe.damdfe');
+            Route::get('/mdfe/{mdfeDocument}/eventos/{event}/xml', [MdfeController::class, 'downloadEventXml'])->name('mdfe.event-xml');
 
             Route::get('/ciot', [CiotController::class, 'index'])->name('ciot.index');
             Route::get('/ciot/novo', [CiotController::class, 'create'])->name('ciot.create');
