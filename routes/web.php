@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\App\Fiscal\CiotController;
+use App\Http\Controllers\App\Fiscal\CteBatchController;
+use App\Http\Controllers\App\Fiscal\CteController;
 use App\Http\Controllers\App\Fiscal\FiscalUtilityController;
 use App\Http\Controllers\MicrosoftGraphAuthorizationController;
 use Illuminate\Support\Facades\Route;
@@ -24,6 +26,31 @@ Route::middleware('auth')->group(function (): void {
         });
 
         Route::prefix('emissoes')->name('fiscal.')->group(function (): void {
+            Route::get('/lotes-cte', [CteBatchController::class, 'index'])->name('batches.index');
+            Route::get('/lotes-cte/{cteEmissionBatch}', [CteBatchController::class, 'show'])->name('batches.show');
+            Route::post('/lotes-cte/{cteEmissionBatch}/aprovar', [CteBatchController::class, 'approve'])->name('batches.approve');
+            Route::post('/lotes-cte/{cteEmissionBatch}/documentos/{cteDocument}/conciliar-parte', [CteBatchController::class, 'resolveParty'])->name('batches.resolve-party');
+            Route::delete('/lotes-cte/{cteEmissionBatch}', [CteBatchController::class, 'destroy'])->name('batches.destroy');
+
+            Route::get('/cte', [CteController::class, 'index'])->name('cte.index');
+            Route::get('/cte/novo-avulso', [CteController::class, 'createAvulso'])->name('cte.create-avulso');
+            Route::post('/cte/avulso', [CteController::class, 'storeAvulso'])->name('cte.store-avulso');
+            Route::get('/cte/novo-alcool', [CteController::class, 'createAlcohol'])->name('cte.create-alcohol');
+            Route::post('/cte/alcool/preview', [CteController::class, 'previewAlcoholXmls'])->name('cte.preview-alcohol');
+            Route::post('/cte/alcool', [CteController::class, 'storeAlcohol'])->name('cte.store-alcohol');
+            Route::post('/cte/xmls-periodo', [CteController::class, 'downloadXmlsByPeriod'])->name('cte.download-xmls');
+            Route::get('/cte/{cteDocument}', [CteController::class, 'show'])->name('cte.show');
+            Route::post('/cte/{cteDocument}/enfileirar', [CteController::class, 'queue'])->name('cte.queue');
+            Route::put('/cte/{cteDocument}/rascunho', [CteController::class, 'updateDraft'])->name('cte.update-draft');
+            Route::delete('/cte/{cteDocument}', [CteController::class, 'destroy'])->name('cte.destroy');
+            Route::post('/cte/{cteDocument}/consultar-sefaz', [CteController::class, 'consultSefaz'])->name('cte.consult-sefaz');
+            Route::put('/cte/{cteDocument}/rejeitado', [CteController::class, 'updateRejected'])->name('cte.update-rejected');
+            Route::post('/cte/{cteDocument}/reenviar', [CteController::class, 'retryRejected'])->name('cte.retry-rejected');
+            Route::post('/cte/{cteDocument}/substituir', [CteController::class, 'supersedeRejected'])->name('cte.supersede');
+            Route::post('/cte/{cteDocument}/cancelar', [CteController::class, 'cancel'])->name('cte.cancel');
+            Route::get('/cte/{cteDocument}/xml', [CteController::class, 'downloadXml'])->name('cte.xml');
+            Route::get('/cte/{cteDocument}/dacte', [CteController::class, 'downloadDacte'])->name('cte.dacte');
+
             Route::get('/ciot', [CiotController::class, 'index'])->name('ciot.index');
             Route::get('/ciot/novo', [CiotController::class, 'create'])->name('ciot.create');
             Route::post('/ciot', [CiotController::class, 'store'])->name('ciot.store');
