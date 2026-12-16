@@ -144,8 +144,17 @@ class FiscalUtilityController extends Controller
         ]);
 
         $company = Company::query()->create([
-            ...$validated,
-            'status' => true,
+            'name' => $validated['name'],
+            'cnpj' => $validated['cnpj'],
+            'ie' => $validated['ie'] ?? null,
+            'city' => $validated['city'] ?? null,
+            'state' => $validated['state'] ?? null,
+            'ibge_code' => $validated['ibge_code'] ?? null,
+            'zipcode' => $validated['cep'] ?? null,
+            'street' => $validated['street'] ?? null,
+            'number' => $validated['number'] ?? null,
+            'district' => $validated['district'] ?? null,
+            'is_active' => true,
         ]);
 
         return response()->json([
@@ -157,7 +166,7 @@ class FiscalUtilityController extends Controller
                 'city' => $company->city,
                 'state' => $company->state,
                 'ibge_code' => $company->ibge_code,
-                'cep' => $company->cep,
+                'cep' => $company->zipcode,
             ],
         ], 201);
     }
