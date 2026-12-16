@@ -3,7 +3,8 @@
     "type": "module",
     "scripts": {
         "build": "vite build",
-        "dev": "vite"
+        "dev": "vite",
+        "dev:tunnel": "vite build --watch"
     },
     "devDependencies": {
         "@alpinejs/focus": "^3.14.9",
