@@ -498,7 +498,7 @@ function submit(emitNow: boolean): void {
                         <div class="md:col-span-2">
                             <AnttFreightCalculator
                                 :initial-distance-km="form.distance_km"
-                                :initial-cargo-type="form.line === 'tank_alcohol' ? '02' : '05'"
+                                :initial-cargo-type="form.line === 'tank_alcohol' ? '08' : '05'"
                                 :initial-composicao="form.indicators.composicao_veicular"
                                 :initial-alto-desempenho="form.indicators.ind_alto_desempenho"
                                 :initial-retorno-vazio="form.indicators.ind_retorno_vazio"

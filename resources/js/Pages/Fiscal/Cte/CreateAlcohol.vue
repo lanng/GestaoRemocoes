@@ -322,7 +322,7 @@ function submit(queueNow: boolean): void {
 
                 <div class="mb-4 border-t border-[var(--line)] pt-4">
                     <AnttFreightCalculator
-                        initial-cargo-type="02"
+                        initial-cargo-type="08"
                         :initial-composicao="false"
                         :initial-alto-desempenho="true"
                         :initial-retorno-vazio="true"

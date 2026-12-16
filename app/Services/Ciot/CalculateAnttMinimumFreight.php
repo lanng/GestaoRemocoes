@@ -61,7 +61,7 @@ class CalculateAnttMinimumFreight
         $activeTable = AnttFreightTable::active();
 
         if ($allowLiveLookup && (bool) config('ciot.antt_calculator.live_enabled', true)) {
-            $live = $this->tryLiveLookup($distanceKm, $axles, $cargoType, $tableCode, $retornoVazio);
+            $live = $this->tryLiveLookup($distanceKm, $axles, $cargoType, $composicao, $altoDesempenho, $retornoVazio);
 
             if ($live !== null) {
                 $updatedCache = $this->syncLocalCoefficient(
@@ -128,7 +128,8 @@ class CalculateAnttMinimumFreight
         float $distanceKm,
         int $axles,
         AnttCargoTypeEnum $cargoType,
-        AnttFreightTableCodeEnum $tableCode,
+        bool $composicao,
+        bool $altoDesempenho,
         bool $retornoVazio,
     ): ?array {
         try {
@@ -150,14 +151,18 @@ class CalculateAnttMinimumFreight
 
             $post = Http::timeout($timeout)
                 ->withCookies($cookies, 'calculadorafrete.antt.gov.br')
+                ->withHeaders([
+                    'X-Requested-With' => 'XMLHttpRequest',
+                ])
                 ->asForm()
                 ->post(self::LIVE_URL, [
                     '__RequestVerificationToken' => $tokenMatch[1],
-                    'Tabela' => $tableCode->value,
-                    'TipoCarga' => ltrim($cargoType->value, '0'),
-                    'NumeroEixos' => (string) $axles,
-                    'Distancia' => number_format($distanceKm, 2, ',', ''),
-                    'RetornoVazio' => $retornoVazio ? 'true' : 'false',
+                    'Filtro.IdTipoCarga' => ltrim($cargoType->value, '0'),
+                    'Filtro.NumeroEixos' => (string) $axles,
+                    'Filtro.Distancia' => (string) max(1, (int) round($distanceKm)),
+                    'Filtro.CargaLotacao' => $composicao ? 'true' : 'false',
+                    'Filtro.AltoDesempenho' => $altoDesempenho ? 'true' : 'false',
+                    'Filtro.RetornoVazio' => $retornoVazio ? 'true' : 'false',
                 ]);
 
             if (! $post->successful()) {
@@ -175,8 +180,13 @@ class CalculateAnttMinimumFreight
      */
     private function parseLiveCoefficients(string $html): ?array
     {
-        $ccdMatched = preg_match('/CCD[^0-9]*([0-9]+(?:\.[0-9]{3})*,[0-9]{2,4})/i', $html, $ccdMatch);
-        $ccMatched = preg_match('/\bCC\b[^0-9]*([0-9]+(?:\.[0-9]{3})*,[0-9]{2})/i', $html, $ccMatch);
+        $plain = html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        $ccdMatched = preg_match('/\(CCD\)\s*:\s*([0-9]+(?:\.[0-9]{3})*,[0-9]{2,4})/i', $plain, $ccdMatch)
+            || preg_match('/\bCCD\b[^0-9]*([0-9]+(?:\.[0-9]{3})*,[0-9]{2,4})/i', $plain, $ccdMatch);
+
+        $ccMatched = preg_match('/\(CC\)\s*:\s*([0-9]+(?:\.[0-9]{3})*,[0-9]{2})/i', $plain, $ccMatch)
+            || preg_match('/\bCC\b[^0-9]*([0-9]+(?:\.[0-9]{3})*,[0-9]{2})/i', $plain, $ccMatch);
 
         if (! $ccdMatched || ! $ccMatched) {
             return null;

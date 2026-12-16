@@ -54,28 +54,29 @@ class CalculateAnttMinimumFreightTest extends TestCase
         Http::fake([
             'https://calculadorafrete.antt.gov.br/*' => Http::sequence()
                 ->push('<form><input name="__RequestVerificationToken" value="tok123" /></form>', 200)
-                ->push('<div id="resultado-calculadora">CCD: R$ 7,1234 · CC: R$ 599,90</div>', 200),
+                ->push('<div id="resultado-calculadora">Coeficiente de custo de deslocamento (CCD): <b>5,2359</b> Coeficiente de custo de carga e descarga (CC): <b>259,44</b></div>', 200),
         ]);
 
         $service = app(CalculateAnttMinimumFreight::class);
-        $result = $service->calculate(200.0, 6, AnttCargoTypeEnum::GranelLiquido, false, true, true);
+        $result = $service->calculate(326.0, 4, AnttCargoTypeEnum::PerigosaGranelLiquido, false, true, true);
 
         $this->assertSame('live', $result['source']);
         $this->assertTrue($result['updated_local_cache']);
-        $this->assertSame(7.1234, $result['ccd']);
-        $this->assertSame(599.90, $result['cc']);
+        $this->assertSame(5.2359, $result['ccd']);
+        $this->assertSame(259.44, $result['cc']);
+        $this->assertSame(3536.69, $result['minimum_freight']);
 
         $table = AnttFreightTable::active();
         $coeff = AnttFreightCoefficient::query()
             ->where('antt_freight_table_id', $table->id)
             ->where('table_code', 'D')
-            ->where('cargo_type', '02')
-            ->where('axles', 6)
+            ->where('cargo_type', '08')
+            ->where('axles', 4)
             ->first();
 
         $this->assertNotNull($coeff);
-        $this->assertSame('7.1234', (string) $coeff->ccd);
-        $this->assertSame('599.90', (string) $coeff->cc);
+        $this->assertSame('5.2359', (string) $coeff->ccd);
+        $this->assertSame('259.44', (string) $coeff->cc);
     }
 
     public function test_falls_back_to_local_table_when_live_antt_fails(): void
