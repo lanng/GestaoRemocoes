@@ -2,12 +2,49 @@
 import { computed, ref } from 'vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import axios from 'axios';
-import { Upload } from 'lucide-vue-next';
+import { CheckCircle2, FileText, MapPin, Upload } from 'lucide-vue-next';
 import AppShell from '@/Layouts/AppShell.vue';
 import AnttFreightCalculator from '@/Components/AnttFreightCalculator.vue';
 import StickySummary from '@/Components/StickySummary.vue';
-import { formatBRL, parsePtbrNumber } from '@/lib/format';
+import { formatBRL, formatPtbrNumber, parsePtbrNumber } from '@/lib/format';
 import type { AnttCalculationResult, FleetVehicleOption } from '@/types/fiscal';
+
+interface NfeParty {
+    cnpj: string;
+    cpf: string;
+    name: string;
+    ie: string;
+    street: string;
+    number: string;
+    complement: string;
+    district: string;
+    ibge: string;
+    city: string;
+    state: string;
+    zipcode: string;
+}
+
+interface NfeDocumentPreview {
+    access_key: string;
+    number: string;
+    series: string;
+    source_filename: string;
+    cargo_value: string;
+    cargo_liters: string;
+    net_weight_kg: string;
+    protocol: string;
+}
+
+interface AlcoholPreview {
+    documents: NfeDocumentPreview[];
+    rem: NfeParty;
+    recipient: NfeParty;
+    delivery: NfeParty;
+    delivery_missing_fields: string[];
+    cargo_value: string;
+    cargo_liters: string;
+    net_weight_kg: string;
+}
 
 const props = defineProps<{
     vehicles: FleetVehicleOption[];
@@ -15,7 +52,7 @@ const props = defineProps<{
     defaults: { today: string; tomorrow: string };
 }>();
 
-const preview = ref<Record<string, unknown> | null>(null);
+const preview = ref<AlcoholPreview | null>(null);
 const previewError = ref<string | null>(null);
 const previewLoading = ref(false);
 const anttResult = ref<AnttCalculationResult | null>(null);
@@ -28,26 +65,63 @@ const form = useForm({
     queue_now: false,
 });
 
-const missingFields = computed<string[]>(() => {
-    const raw = preview.value?.delivery_missing_fields;
-    return Array.isArray(raw) ? raw.map(String) : [];
-});
+const fieldLabels: Record<string, string> = {
+    cnpj: 'CNPJ',
+    cpf: 'CPF',
+    name: 'Razão social / Nome',
+    ie: 'Inscrição Estadual',
+    street: 'Logradouro',
+    number: 'Número',
+    complement: 'Complemento',
+    district: 'Bairro',
+    ibge: 'Código IBGE (7 dígitos)',
+    city: 'Município',
+    state: 'UF (2 letras)',
+    zipcode: 'CEP (8 dígitos)',
+};
+
+const missingFields = computed<string[]>(() => preview.value?.delivery_missing_fields ?? []);
 
 const originIbge = computed<string | null>(() => {
-    const rem = preview.value?.rem as Record<string, unknown> | undefined;
-    return typeof rem?.ibge === 'string' ? rem.ibge : null;
+    const ibge = preview.value?.rem?.ibge;
+    return ibge && ibge.length === 7 ? ibge : null;
 });
 
 const destinationIbge = computed<string | null>(() => {
-    const delivery = preview.value?.delivery_party as Record<string, unknown> | undefined;
-    if (typeof delivery?.ibge === 'string' && delivery.ibge.length === 7) {
-        return delivery.ibge;
+    const ibge = preview.value?.delivery?.ibge;
+    if (ibge && ibge.length === 7) {
+        return ibge;
     }
-    if (typeof form.delivery_complements.ibge === 'string' && form.delivery_complements.ibge.length === 7) {
-        return form.delivery_complements.ibge;
-    }
-    return null;
+    const compIbge = form.delivery_complements.ibge?.replace(/\D/g, '');
+    return compIbge && compIbge.length === 7 ? compIbge : null;
 });
+
+const routeSummary = computed<string | undefined>(() => {
+    if (!preview.value) {
+        return undefined;
+    }
+    const orig = `${preview.value.rem.city || 'Origem'}, ${preview.value.rem.state || 'UF'}`;
+    const destCity = preview.value.delivery.city || form.delivery_complements.city || 'Destino';
+    const destUf = preview.value.delivery.state || form.delivery_complements.state || 'UF';
+    return `${orig} → ${destCity}, ${destUf}`;
+});
+
+function formatAddress(party: NfeParty): string {
+    const parts = [
+        party.street,
+        party.number ? `nº ${party.number}` : '',
+        party.complement,
+        party.district,
+    ].filter(Boolean);
+    const cityUf = [party.city, party.state].filter(Boolean).join('/');
+    if (cityUf) {
+        parts.push(cityUf);
+    }
+    if (party.zipcode) {
+        parts.push(`CEP ${party.zipcode}`);
+    }
+    return parts.join(', ') || 'Endereço incompleto no XML';
+}
 
 async function onFilesSelected(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
@@ -55,6 +129,7 @@ async function onFilesSelected(event: Event): Promise<void> {
     form.files = files;
     preview.value = null;
     previewError.value = null;
+    form.delivery_complements = {};
 
     if (files.length === 0) {
         return;
@@ -65,7 +140,7 @@ async function onFilesSelected(event: Event): Promise<void> {
     previewLoading.value = true;
 
     try {
-        const { data } = await axios.post<Record<string, unknown>>('/app/emissoes/cte/alcool/preview', fd);
+        const { data } = await axios.post<AlcoholPreview>('/app/emissoes/cte/alcool/preview', fd);
         preview.value = data;
     } catch (error: unknown) {
         if (axios.isAxiosError(error) && error.response?.data?.message) {
@@ -128,7 +203,7 @@ function submit(queueNow: boolean): void {
                     Valida protNFe (cStat 100/150), mesmo remetente/destinatário/entrega, NCM de álcool e peso líquido &gt; 0.
                 </p>
 
-                <label class="mb-4 flex cursor-pointer items-center justify-between gap-3 rounded-[8px] border border-dashed border-[#b9c6e8] bg-[var(--bg)] p-4">
+                <label class="mb-4 flex cursor-pointer items-center justify-between gap-3 rounded-[8px] border border-dashed border-[#b9c6e8] bg-[var(--bg)] p-4 hover:border-[var(--accent)]">
                     <div class="flex items-center gap-3">
                         <Upload class="h-5 w-5 text-[var(--accent)]" />
                         <div>
@@ -136,7 +211,7 @@ function submit(queueNow: boolean): void {
                                 {{ form.files.length > 0 ? `${form.files.length} XML(s) selecionado(s)` : 'Clique para selecionar XMLs de NF-e (.xml)' }}
                             </b>
                             <small class="text-[10px] text-[var(--muted)]">
-                                {{ previewLoading ? 'Consolidando XMLs...' : 'Até 10 arquivos · máx. 10 MB cada' }}
+                                {{ previewLoading ? 'Lendo e consolidando XMLs...' : 'Até 10 arquivos · máx. 10 MB cada' }}
                             </small>
                         </div>
                     </div>
@@ -147,13 +222,99 @@ function submit(queueNow: boolean): void {
                     {{ previewError }}
                 </div>
 
+                <!-- Consolidated XML Preview -->
+                <div v-if="preview" class="mb-4 rounded-[10px] border border-[#c3e6d8] bg-[#f8fdfb] p-4">
+                    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--good-text)]">
+                            <CheckCircle2 class="h-4 w-4" />
+                            <span>{{ preview.documents.length }} NF-e(s) lida(s) e consolidada(s) com sucesso</span>
+                        </div>
+                        <span class="rounded-[4px] bg-[var(--good-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--good-text)]">
+                            Dados prontos para o CT-e
+                        </span>
+                    </div>
+
+                    <div class="mb-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                        <div class="rounded-[7px] border border-[var(--line)] bg-[var(--surface)] px-3 py-2">
+                            <span class="block text-[10px] text-[var(--muted)]">Valor consolidado da carga</span>
+                            <strong class="mono text-[15px] text-[var(--text)]">{{ formatBRL(Number(preview.cargo_value)) }}</strong>
+                        </div>
+                        <div class="rounded-[7px] border border-[var(--line)] bg-[var(--surface)] px-3 py-2">
+                            <span class="block text-[10px] text-[var(--muted)]">Litragem total</span>
+                            <strong class="mono text-[15px] text-[var(--accent)]">{{ formatPtbrNumber(Number(preview.cargo_liters), 4) }} L</strong>
+                        </div>
+                        <div class="rounded-[7px] border border-[var(--line)] bg-[var(--surface)] px-3 py-2">
+                            <span class="block text-[10px] text-[var(--muted)]">Peso líquido total</span>
+                            <strong class="mono text-[15px] text-[var(--text)]">{{ formatPtbrNumber(Number(preview.net_weight_kg), 3) }} kg</strong>
+                        </div>
+                    </div>
+
+                    <div class="mb-3 grid grid-cols-1 gap-2.5 md:grid-cols-3">
+                        <div class="rounded-[7px] border border-[var(--line)] bg-[var(--surface)] p-3 text-[11px]">
+                            <div class="va-eyebrow mb-1 flex items-center gap-1">
+                                <MapPin class="h-3 w-3" /> Origem / Remetente
+                            </div>
+                            <b class="block text-[var(--text)]">{{ preview.rem.name }}</b>
+                            <small class="mono block text-[10px] text-[var(--muted)]">
+                                {{ preview.rem.cnpj || preview.rem.cpf }} · IBGE {{ preview.rem.ibge || '—' }}
+                            </small>
+                            <small class="mt-1 block text-[10px] text-[var(--muted)]">{{ formatAddress(preview.rem) }}</small>
+                        </div>
+
+                        <div class="rounded-[7px] border border-[var(--line)] bg-[var(--surface)] p-3 text-[11px]">
+                            <div class="va-eyebrow mb-1">Tomador fiscal (Destinatário)</div>
+                            <b class="block text-[var(--text)]">{{ preview.recipient.name }}</b>
+                            <small class="mono block text-[10px] text-[var(--muted)]">
+                                {{ preview.recipient.cnpj || preview.recipient.cpf }} · IE {{ preview.recipient.ie || '—' }}
+                            </small>
+                            <small class="mt-1 block text-[10px] text-[var(--muted)]">{{ formatAddress(preview.recipient) }}</small>
+                        </div>
+
+                        <div class="rounded-[7px] border border-[var(--line)] bg-[var(--surface)] p-3 text-[11px]">
+                            <div class="va-eyebrow mb-1 flex items-center gap-1">
+                                <MapPin class="h-3 w-3" /> Entrega física (Destino)
+                            </div>
+                            <b class="block text-[var(--text)]">{{ preview.delivery.name || preview.recipient.name }}</b>
+                            <small class="mono block text-[10px] text-[var(--muted)]">
+                                {{ preview.delivery.cnpj || preview.delivery.cpf || '—' }} · IBGE {{ preview.delivery.ibge || '—' }}
+                            </small>
+                            <small class="mt-1 block text-[10px] text-[var(--muted)]">{{ formatAddress(preview.delivery) }}</small>
+                        </div>
+                    </div>
+
+                    <div class="rounded-[7px] border border-[var(--line)] bg-[var(--surface)] p-3">
+                        <div class="va-eyebrow mb-2">NF-es incluídas nesta emissão</div>
+                        <div class="flex flex-col gap-1.5">
+                            <div
+                                v-for="doc in preview.documents"
+                                :key="doc.access_key"
+                                class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-1.5 text-[11px] last:border-b-0 last:pb-0"
+                            >
+                                <div class="flex items-center gap-2">
+                                    <FileText class="h-3.5 w-3.5 text-[var(--accent)]" />
+                                    <div>
+                                        <b class="mono">NF-e {{ doc.number }} / Série {{ doc.series }}</b>
+                                        <small class="ml-1.5 text-[10px] text-[var(--muted)]">{{ doc.source_filename }}</small>
+                                        <div class="mono text-[10px] text-[var(--muted)]">{{ doc.access_key }}</div>
+                                    </div>
+                                </div>
+                                <div class="mono text-right text-[10px]">
+                                    <b>{{ formatBRL(Number(doc.cargo_value)) }}</b> ·
+                                    {{ formatPtbrNumber(Number(doc.cargo_liters), 4) }} L ·
+                                    {{ formatPtbrNumber(Number(doc.net_weight_kg), 3) }} kg
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <div v-if="missingFields.length > 0" class="mb-4 rounded-[8px] border border-[#f3dcab] bg-[var(--warn-bg)] p-4">
                     <strong class="mb-2 block text-[12px] text-[var(--warn-text)]">
                         Complementar dados ausentes da entrega física
                     </strong>
                     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div v-for="field in missingFields" :key="field" class="flex flex-col gap-1">
-                            <label class="text-[11px] font-semibold uppercase">{{ field }} *</label>
+                            <label class="text-[11px] font-semibold">{{ fieldLabels[field] || field }} *</label>
                             <input v-model="form.delivery_complements[field]" type="text" required class="va-input" />
                         </div>
                     </div>
@@ -205,9 +366,15 @@ function submit(queueNow: boolean): void {
             </form>
 
             <StickySummary
+                :route-value="routeSummary"
                 :rows="[
                     { label: 'Modalidade', value: 'Tanque de álcool' },
-                    { label: 'XMLs selecionados', value: String(form.files.length), mono: true },
+                    { label: 'XMLs lidos', value: String(preview?.documents.length ?? form.files.length), mono: true },
+                    ...(preview ? [
+                        { label: 'Litragem', value: `${formatPtbrNumber(Number(preview.cargo_liters), 4)} L`, mono: true },
+                        { label: 'Peso líquido', value: `${formatPtbrNumber(Number(preview.net_weight_kg), 3)} kg`, mono: true },
+                        { label: 'Valor carga', value: formatBRL(Number(preview.cargo_value)), mono: true },
+                    ] : []),
                     { label: 'Previsão entrega', value: form.delivery_date, mono: true },
                     ...(anttResult ? [{ label: 'Piso ANTT', value: `${formatBRL(anttResult.minimum_freight)} (${floorDeficit > 0 ? 'B80' : 'OK'})`, mono: true }] : []),
                 ]"
