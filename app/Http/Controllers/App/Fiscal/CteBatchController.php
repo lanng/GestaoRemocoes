@@ -201,10 +201,27 @@ class CteBatchController extends Controller
                             'insurance' => $reg->insurance,
                             'origin_city' => $reg->origin_city,
                             'destination_city' => $reg->destination_city,
+                            'destination_display' => filled($reg->insurance)
+                                ? "{$reg->destination_city} - {$reg->insurance}"
+                                : (string) $reg->destination_city,
+                            'deadline_withdraw' => $reg->deadline_withdraw?->format('d/m') ?? '—',
+                            'deadline_delivery' => $reg->deadline_delivery?->format('d/m') ?? '—',
+                            'tow_yard' => $reg->tow_yard,
+                            'condition' => $reg->condition,
                             'payment_code' => $reg->payment_code,
                             'fipe_value' => $reg->fipe_value !== null ? (float) $reg->fipe_value : null,
                             'value' => $reg->value !== null ? (float) $reg->value : null,
-                            'status' => is_object($reg->status) && method_exists($reg->status, 'label') ? $reg->status->label() : (string) ($reg->status ?? '—'),
+                            'status' => is_object($reg->status) && method_exists($reg->status, 'labelPt')
+                                ? $reg->status->labelPt()
+                                : (is_object($reg->status) && method_exists($reg->status, 'label') ? $reg->status->label() : (string) ($reg->status ?? '—')),
+                            'colors' => [
+                                'vehicle_plate_color' => $reg->vehicle_plate_color,
+                                'vehicle_model_color' => $reg->vehicle_model_color,
+                                'origin_city_color' => $reg->origin_city_color,
+                                'destination_city_color' => $reg->destination_city_color,
+                                'deadline_withdraw_color' => $reg->deadline_withdraw_color,
+                                'deadline_delivery_color' => $reg->deadline_delivery_color,
+                            ],
                         ] : null,
                         'access_key' => $doc->access_key,
                         'protocol' => $doc->protocol,

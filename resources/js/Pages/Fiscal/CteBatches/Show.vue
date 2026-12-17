@@ -2,12 +2,13 @@
 import { computed, ref } from 'vue';
 import { Head, Link, router, usePoll } from '@inertiajs/vue3';
 import axios from 'axios';
-import { ArrowLeftRight, ExternalLink, Eye, MinusCircle, Plus } from 'lucide-vue-next';
+import { ArrowLeftRight, Camera, Copy, ExternalLink, Eye, MinusCircle, Plus } from 'lucide-vue-next';
 import AppShell from '@/Layouts/AppShell.vue';
 import ConfirmModal from '@/Components/ConfirmModal.vue';
 import SearchSelect, { type SearchSelectOption } from '@/Components/SearchSelect.vue';
 import StatusPill from '@/Components/StatusPill.vue';
 import { formatBRL, formatBRLFromCents } from '@/lib/format';
+import { copyRegistersAsImage, type RegisterImageRow } from '@/lib/registersImage';
 import type { PillTone } from '@/types/fiscal';
 
 interface RegisterDetail {
@@ -18,10 +19,23 @@ interface RegisterDetail {
     insurance: string | null;
     origin_city: string | null;
     destination_city: string | null;
+    destination_display: string;
+    deadline_withdraw: string;
+    deadline_delivery: string;
+    tow_yard: string | null;
+    condition: string | null;
     payment_code: string | null;
     fipe_value: number | null;
     value: number | null;
     status: string;
+    colors: {
+        vehicle_plate_color: string | null;
+        vehicle_model_color: string | null;
+        origin_city_color: string | null;
+        destination_city_color: string | null;
+        deadline_withdraw_color: string | null;
+        deadline_delivery_color: string | null;
+    };
 }
 
 interface BatchDocument {
@@ -97,6 +111,61 @@ const props = defineProps<{
 usePoll(5000);
 
 const busy = ref(false);
+const copyFeedback = ref<string | null>(null);
+
+function showCopyFeedback(msg: string): void {
+    copyFeedback.value = msg;
+    window.setTimeout(() => {
+        copyFeedback.value = null;
+    }, 3500);
+}
+
+async function copyBatchAsImage(): Promise<void> {
+    const rows: RegisterImageRow[] = props.batch.documents
+        .map((doc) => doc.register_detail)
+        .filter((reg): reg is RegisterDetail => reg !== null)
+        .map((reg) => ({
+            vehicle_plate: reg.vehicle_plate || '—',
+            vehicle_model: reg.vehicle_model || '—',
+            origin_city: reg.origin_city || '—',
+            destination_display: reg.destination_display || reg.destination_city || '—',
+            deadline_withdraw: reg.deadline_withdraw || '—',
+            deadline_delivery: reg.deadline_delivery || '—',
+            status_label: reg.status || '—',
+            tow_yard: reg.tow_yard,
+            condition: reg.condition,
+            value: reg.value,
+            colors: reg.colors,
+        }));
+
+    if (rows.length === 0) {
+        return;
+    }
+
+    const msg = await copyRegistersAsImage(rows, `lote-${props.batch.id}-registros`);
+    if (msg) {
+        showCopyFeedback(msg);
+    }
+}
+
+async function copyBatchPlates(): Promise<void> {
+    const plates = props.batch.documents
+        .map((doc) => (doc.register_detail?.vehicle_plate || doc.plate || '').trim())
+        .filter((p) => p !== '' && p !== '—');
+
+    if (plates.length === 0) {
+        return;
+    }
+
+    const text = Array.from(new Set(plates)).join(';');
+
+    try {
+        await navigator.clipboard.writeText(text);
+        showCopyFeedback(`${plates.length} placa(s) copiada(s): ${text}`);
+    } catch {
+        window.prompt('Copie as placas do lote:', text);
+    }
+}
 const showApproveModal = ref(false);
 const showDeleteModal = ref(false);
 const showAddRegistersModal = ref(false);
@@ -392,12 +461,23 @@ function submitResolveParty(): void {
             </div>
         </div>
 
+        <div v-if="copyFeedback" class="va-note va-note-good mb-3.5">
+            {{ copyFeedback }}
+        </div>
+
         <div class="va-card overflow-hidden">
-            <div class="flex items-center justify-between border-b border-[var(--line)] px-4.5 py-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4.5 py-3">
                 <h2 class="m-0 text-[15px] font-semibold">Documentos do lote ({{ props.batch.documents.length }})</h2>
-                <span class="text-[10px] text-[var(--muted)]">
-                    {{ props.batch.status === 'draft' ? 'Conferência de seguradora (remetente) e pátio de destino' : 'Acompanhamento fiscal' }}
-                </span>
+                <div v-if="props.batch.documents.length > 0" class="flex flex-wrap items-center gap-1.5">
+                    <button type="button" class="va-btn va-btn-sm" title="Copiar planilha dos registros como imagem PNG" @click="copyBatchAsImage">
+                        <Camera class="h-3.5 w-3.5" />
+                        <span>Copiar imagem</span>
+                    </button>
+                    <button type="button" class="va-btn va-btn-sm" title="Copiar placas separadas por ponto e vírgula para buscar em Registros" @click="copyBatchPlates">
+                        <Copy class="h-3.5 w-3.5" />
+                        <span>Copiar placas (;)</span>
+                    </button>
+                </div>
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full border-collapse">
