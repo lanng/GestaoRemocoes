@@ -139,10 +139,11 @@ class CteBatchController extends Controller
                 ])->values(),
                 'documents' => $cteEmissionBatch->documents->map(static function (CteDocument $doc) use ($partyReport, $cityByIbge, $draftRemover): array {
                     $check = $partyReport[$doc->id] ?? null;
-                    $senderCompany = $check['sender']['company'] ?? null;
-                    $destCompany = $check['destination']['company'] ?? null;
+                    $senderCompanyId = $check['sender']['company_id'] ?? ($doc->snapshot['rem_company_id'] ?? null);
+                    $destCompanyId = $check['destination']['company_id'] ?? ($doc->snapshot['dest_company_id'] ?? null);
                     $destCityInfo = $check['destination']['city'] ?? null;
                     $destCityModel = isset($destCityInfo['ibge']) ? $cityByIbge->get($destCityInfo['ibge']) : null;
+                    $destCityId = $check['destination']['city_id'] ?? $destCityModel?->id;
 
                     $reviewLabel = $doc->status !== CteDocumentStatusEnum::DRAFT
                         ? ($doc->status === CteDocumentStatusEnum::AUTHORIZED ? 'Já emitido' : $doc->status->label())
@@ -171,19 +172,19 @@ class CteBatchController extends Controller
                         'destination_city' => $doc->snapshot['destination_city'] ?? ($doc->snapshot['destination']['name'] ?? '—'),
                         'insurance' => $doc->snapshot['insurance'] ?? '—',
                         'confirmed_sender' => [
-                            'company_id' => $senderCompany?->id,
-                            'name' => $check['sender']['party']['xNome'] ?? $senderCompany?->name,
-                            'cnpj' => $check['sender']['party']['cnpj'] ?? $senderCompany?->cnpj,
+                            'company_id' => $senderCompanyId !== null ? (int) $senderCompanyId : null,
+                            'name' => $check['sender']['party']['xNome'] ?? ($doc->snapshot['rem']['xNome'] ?? null),
+                            'cnpj' => $check['sender']['party']['cnpj'] ?? ($doc->snapshot['rem']['cnpj'] ?? null),
                             'error' => $check['sender']['error'] ?? null,
                         ],
                         'confirmed_destination' => [
-                            'company_id' => $destCompany?->id,
-                            'name' => $check['destination']['party']['xNome'] ?? $destCompany?->name,
-                            'cnpj' => $check['destination']['party']['cnpj'] ?? $destCompany?->cnpj,
-                            'city_id' => $destCityModel?->id,
-                            'city_ibge' => $destCityInfo['ibge'] ?? null,
-                            'city_name' => $destCityInfo['name'] ?? null,
-                            'city_uf' => $destCityInfo['uf'] ?? null,
+                            'company_id' => $destCompanyId !== null ? (int) $destCompanyId : null,
+                            'name' => $check['destination']['party']['xNome'] ?? ($doc->snapshot['dest']['xNome'] ?? null),
+                            'cnpj' => $check['destination']['party']['cnpj'] ?? ($doc->snapshot['dest']['cnpj'] ?? null),
+                            'city_id' => $destCityId !== null ? (int) $destCityId : null,
+                            'city_ibge' => $destCityInfo['ibge'] ?? ($doc->snapshot['destination']['ibge'] ?? null),
+                            'city_name' => $destCityInfo['name'] ?? ($doc->snapshot['destination']['name'] ?? null),
+                            'city_uf' => $destCityInfo['uf'] ?? ($doc->snapshot['destination']['uf'] ?? null),
                             'error' => $check['destination']['error'] ?? null,
                         ],
                         'register_detail' => $reg ? [

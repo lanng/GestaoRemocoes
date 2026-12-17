@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, Link, router, usePoll } from '@inertiajs/vue3';
+import axios from 'axios';
 import { ArrowLeftRight, ExternalLink, Eye, MinusCircle } from 'lucide-vue-next';
 import AppShell from '@/Layouts/AppShell.vue';
 import ConfirmModal from '@/Components/ConfirmModal.vue';
@@ -183,8 +184,36 @@ function submitRemoveDocument(): void {
     });
 }
 
+async function onDestinationCompanyChange(companyId: string | number | null): Promise<void> {
+    selectedCompanyId.value = companyId;
+    if (partyModal.value?.role !== 'destination' || !companyId || selectedCityId.value) {
+        return;
+    }
+    const company = props.companies.find((c) => c.id === Number(companyId));
+    if (!company?.ibge_code) {
+        return;
+    }
+    try {
+        const { data } = await axios.get<{ cities?: Array<{ id: number; name: string; uf: string; ibge_code: string }> }>(
+            '/app/api/cities/search',
+            { params: { q: company.ibge_code } },
+        );
+        const match = data.cities?.find((c) => c.ibge_code === company.ibge_code);
+        if (match) {
+            selectedCityId.value = match.id;
+            selectedCityLabel.value = `${match.name} / ${match.uf}`;
+            selectedCitySublabel.value = `IBGE ${match.ibge_code}`;
+        }
+    } catch {
+        // Silent fallback
+    }
+}
+
 function submitResolveParty(): void {
     if (!partyModal.value || !selectedCompanyId.value) {
+        return;
+    }
+    if (partyModal.value.role === 'destination' && !selectedCityId.value) {
         return;
     }
     busy.value = true;
@@ -517,10 +546,11 @@ function submitResolveParty(): void {
                         {{ partyModal?.role === 'sender' ? 'Empresa remetente *' : 'Empresa destinatária (pátio) *' }}
                     </label>
                     <SearchSelect
-                        v-model="selectedCompanyId"
+                        :model-value="selectedCompanyId"
                         :options="companyOptions"
                         placeholder="Pesquisar empresa por nome, CNPJ ou cidade..."
                         search-placeholder="Digite nome, CNPJ ou cidade..."
+                        @update:model-value="onDestinationCompanyChange($event)"
                     />
                 </div>
                 <div v-if="partyModal?.role === 'destination'" class="flex flex-col gap-1">

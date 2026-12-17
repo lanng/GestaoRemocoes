@@ -57,19 +57,27 @@ const allOptions = computed<SearchSelectOption[]>(() =>
 );
 
 const filteredOptions = computed<SearchSelectOption[]>(() => {
-    if (props.remoteUrl) {
-        return remoteOptions.value;
-    }
     const q = query.value.trim().toLowerCase();
-    if (!q) {
-        return props.options.slice(0, 80);
+    let list: SearchSelectOption[];
+
+    if (props.remoteUrl) {
+        list = [...remoteOptions.value];
+    } else if (!q) {
+        list = props.options.slice(0, 80);
+    } else {
+        list = props.options
+            .filter((opt) => {
+                const haystack = `${opt.label} ${opt.sublabel ?? ''} ${opt.keywords ?? ''}`.toLowerCase();
+                return haystack.includes(q);
+            })
+            .slice(0, 80);
     }
-    return props.options
-        .filter((opt) => {
-            const haystack = `${opt.label} ${opt.sublabel ?? ''} ${opt.keywords ?? ''}`.toLowerCase();
-            return haystack.includes(q);
-        })
-        .slice(0, 80);
+
+    if (!q && selectedOption.value && !list.some((o) => String(o.value) === String(selectedOption.value?.value))) {
+        list = [selectedOption.value, ...list];
+    }
+
+    return list;
 });
 
 const selectedOption = computed<SearchSelectOption | null>(() => {
