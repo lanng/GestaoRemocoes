@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3';
-import { Box, Lock, Mail } from 'lucide-vue-next';
+import { Lock, Mail } from 'lucide-vue-next';
 
 const props = defineProps<{
     app_name: string;
@@ -22,19 +22,21 @@ function submit(): void {
 </script>
 
 <template>
-    <Head title="Entrar · remoco." />
+    <Head title="Entrar" />
 
     <div class="flex min-h-screen items-center justify-center bg-[var(--bg)] px-4 py-10">
         <div class="w-full max-w-[400px]">
             <div class="mb-6 flex flex-col items-center text-center">
-                <div class="mb-3 grid h-12 w-12 place-items-center rounded-[13px] bg-[var(--accent)] text-white shadow-[0_10px_25px_rgba(37,99,235,0.28)]">
-                    <Box class="h-6 w-6" :stroke-width="1.8" />
-                </div>
+                <img
+                    src="/images/logotem.png"
+                    alt="Grupo TEM"
+                    class="mb-3 h-14 w-14 rounded-[12px] object-contain"
+                />
                 <h1 class="m-0 text-[24px] font-bold tracking-[-0.8px] text-[var(--text)]">
-                    remoco.
+                    Grupo TEM
                 </h1>
                 <p class="mt-1 mb-0 text-[12px] text-[var(--muted)]">
-                    {{ props.app_name }} · Gestão Operacional e Fiscal
+                    Gestão Operacional e Fiscal
                 </p>
             </div>
 

@@ -2,7 +2,7 @@ import './bootstrap';
 import { createApp, h, type DefineComponent } from 'vue';
 import { createInertiaApp } from '@inertiajs/vue3';
 
-const appName = import.meta.env.VITE_APP_NAME || 'Copart Remoções';
+const appName = 'Grupo TEM';
 
 createInertiaApp({
     title: (title) => (title ? `${title} · ${appName}` : appName),

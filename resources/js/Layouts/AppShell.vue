@@ -5,7 +5,6 @@ import {
     AlertTriangle,
     Banknote,
     Bell,
-    Box,
     Building2,
     Calculator,
     CarFront,
@@ -222,14 +221,16 @@ const systemNavItems = [
             <div class="flex items-center justify-between gap-2 px-1">
                 <Link
                     href="/app/operacional/registros"
-                    class="flex items-center gap-2.5 text-[17px] font-bold tracking-[-0.6px] text-[var(--text)] no-underline"
+                    class="flex items-center gap-2.5 text-[16px] font-bold tracking-[-0.5px] text-[var(--text)] no-underline"
                     :class="sidebarCollapsed ? 'lg:mx-auto' : ''"
-                    title="remoco."
+                    title="Grupo TEM"
                 >
-                    <div class="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-[9px] bg-[var(--accent)] text-white">
-                        <Box class="h-[18px] w-[18px]" :stroke-width="1.8" />
-                    </div>
-                    <span :class="sidebarCollapsed ? 'lg:hidden' : ''">remoco.</span>
+                    <img
+                        src="/images/logotem.png"
+                        alt="Grupo TEM"
+                        class="h-8 w-8 shrink-0 rounded-[8px] object-contain"
+                    />
+                    <span :class="sidebarCollapsed ? 'lg:hidden' : ''">Grupo TEM</span>
                 </Link>
 
                 <button
@@ -240,24 +241,6 @@ const systemNavItems = [
                 >
                     <X class="h-4 w-4" />
                 </button>
-            </div>
-
-            <div
-                class="flex items-center gap-2.5 rounded-[8px] border border-[var(--line)] bg-[var(--bg)] py-2"
-                :class="sidebarCollapsed ? 'px-2.5 lg:justify-center lg:px-1.5' : 'px-2.5'"
-                :title="sidebarCollapsed ? `${fiscal.app_name} · ${fiscal.environment_label}` : undefined"
-            >
-                <div class="grid h-[27px] w-[27px] shrink-0 place-items-center rounded-[6px] bg-[var(--soft)] text-[10px] font-bold text-[var(--accent)]">
-                    CR
-                </div>
-                <div class="min-w-0" :class="sidebarCollapsed ? 'lg:hidden' : ''">
-                    <strong class="block truncate text-[11px] leading-tight text-[var(--text)]">
-                        {{ fiscal.app_name }}
-                    </strong>
-                    <small class="block truncate text-[10px] text-[var(--muted)]">
-                        {{ fiscal.environment_label }} · SEFAZ/ANTT
-                    </small>
-                </div>
             </div>
 
             <nav class="flex flex-col gap-1">
