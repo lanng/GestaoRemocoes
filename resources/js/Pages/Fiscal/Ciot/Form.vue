@@ -5,6 +5,7 @@ import axios from 'axios';
 import { Calculator, Search } from 'lucide-vue-next';
 import AppShell from '@/Layouts/AppShell.vue';
 import AnttFreightCalculator from '@/Components/AnttFreightCalculator.vue';
+import SearchSelect, { type SearchSelectOption } from '@/Components/SearchSelect.vue';
 import StepperNav from '@/Components/StepperNav.vue';
 import StickySummary from '@/Components/StickySummary.vue';
 import { formatBRL, formatPtbrNumber, parsePtbrNumber } from '@/lib/format';
@@ -85,6 +86,34 @@ const form = useForm({
     },
     emit_now: false,
 });
+
+const companyOptions = computed<SearchSelectOption[]>(() =>
+    props.companies.map((c) => ({
+        value: c.id,
+        label: c.name,
+        sublabel: `CNPJ ${c.cnpj}${c.city ? ` · ${c.city}/${c.state || ''}` : ''}`,
+        keywords: `${c.cnpj} ${c.city ?? ''} ${c.state ?? ''}`,
+    })),
+);
+
+function mapRemoteCities(data: unknown): SearchSelectOption[] {
+    const raw = (data as { cities?: Array<{ ibge_code: string; name: string; uf: string }> })?.cities ?? [];
+    return raw.map((city) => ({
+        value: city.ibge_code,
+        label: `${city.name} / ${city.uf}`,
+        sublabel: `IBGE ${city.ibge_code}`,
+        meta: { name: city.name, uf: city.uf, ibge: city.ibge_code },
+    }));
+}
+
+function onCityAutocomplete(side: 'origin' | 'destination', opt: SearchSelectOption | null): void {
+    if (!opt?.meta) {
+        return;
+    }
+    form[side].cidade = String(opt.meta.name ?? '');
+    form[side].uf = String(opt.meta.uf ?? '');
+    form[side].ibge = String(opt.meta.ibge ?? '');
+}
 
 const operationalProfile = computed(() => (form.line === 'tank_alcohol' ? 'tank_alcohol' : 'vehicle_removal'));
 
@@ -317,21 +346,25 @@ function submit(emitNow: boolean): void {
 
                         <div class="flex flex-col gap-1">
                             <label class="text-[11px] font-semibold">Contratante (pátio pagante) <span class="text-[var(--accent)]">*</span></label>
-                            <select v-model.number="form.payer_id" class="va-input">
-                                <option v-for="c in props.companies" :key="c.id" :value="c.id">
-                                    {{ c.name }} — {{ c.city }}/{{ c.state }}
-                                </option>
-                            </select>
+                            <SearchSelect
+                                :model-value="form.payer_id"
+                                :options="companyOptions"
+                                placeholder="Pesquisar contratante..."
+                                search-placeholder="Digite nome, CNPJ ou cidade..."
+                                @update:model-value="$event !== null && (form.payer_id = Number($event))"
+                            />
                             <small v-if="form.errors.payer_id" class="text-[10px] text-[var(--bad-text)]">{{ form.errors.payer_id }}</small>
                         </div>
 
                         <div class="flex flex-col gap-1">
                             <label class="text-[11px] font-semibold">Destinatário (pátio final da entrega) <span class="text-[var(--accent)]">*</span></label>
-                            <select v-model.number="form.delivery_payer_id" class="va-input">
-                                <option v-for="c in props.companies" :key="c.id" :value="c.id">
-                                    {{ c.name }} — {{ c.city }}/{{ c.state }}
-                                </option>
-                            </select>
+                            <SearchSelect
+                                :model-value="form.delivery_payer_id"
+                                :options="companyOptions"
+                                placeholder="Pesquisar destinatário..."
+                                search-placeholder="Digite nome, CNPJ ou cidade..."
+                                @update:model-value="$event !== null && (form.delivery_payer_id = Number($event))"
+                            />
                             <small class="text-[10px] text-[var(--muted)]">Preenche automaticamente cidade, UF, CEP e IBGE do destino.</small>
                         </div>
 
@@ -383,6 +416,19 @@ function submit(emitNow: boolean): void {
                                     </div>
                                 </div>
                                 <div class="col-span-2 flex flex-col gap-1">
+                                    <label class="text-[11px] font-semibold">Autocompletar cidade</label>
+                                    <SearchSelect
+                                        :model-value="form.origin.ibge || null"
+                                        remote-url="/app/api/cities/search"
+                                        :remote-mapper="mapRemoteCities"
+                                        :initial-label="form.origin.cidade ? `${form.origin.cidade} / ${form.origin.uf}` : ''"
+                                        :initial-sublabel="form.origin.ibge ? `IBGE ${form.origin.ibge}` : ''"
+                                        placeholder="Pesquisar cidade ou IBGE..."
+                                        search-placeholder="Digite o nome da cidade ou IBGE..."
+                                        @select="onCityAutocomplete('origin', $event)"
+                                    />
+                                </div>
+                                <div class="col-span-2 flex flex-col gap-1">
                                     <label class="text-[11px] font-semibold">Cidade <span class="text-[var(--accent)]">*</span></label>
                                     <input v-model="form.origin.cidade" type="text" class="va-input" />
                                 </div>
@@ -409,6 +455,19 @@ function submit(emitNow: boolean): void {
                                             <span>CEP</span>
                                         </button>
                                     </div>
+                                </div>
+                                <div class="col-span-2 flex flex-col gap-1">
+                                    <label class="text-[11px] font-semibold">Autocompletar cidade</label>
+                                    <SearchSelect
+                                        :model-value="form.destination.ibge || null"
+                                        remote-url="/app/api/cities/search"
+                                        :remote-mapper="mapRemoteCities"
+                                        :initial-label="form.destination.cidade ? `${form.destination.cidade} / ${form.destination.uf}` : ''"
+                                        :initial-sublabel="form.destination.ibge ? `IBGE ${form.destination.ibge}` : ''"
+                                        placeholder="Pesquisar cidade ou IBGE..."
+                                        search-placeholder="Digite o nome da cidade ou IBGE..."
+                                        @select="onCityAutocomplete('destination', $event)"
+                                    />
                                 </div>
                                 <div class="col-span-2 flex flex-col gap-1">
                                     <label class="text-[11px] font-semibold">Cidade <span class="text-[var(--accent)]">*</span></label>

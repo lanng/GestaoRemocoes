@@ -1,11 +1,63 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { Head, Link, router, usePoll } from '@inertiajs/vue3';
+import { ArrowLeftRight, ExternalLink, Eye, MinusCircle } from 'lucide-vue-next';
 import AppShell from '@/Layouts/AppShell.vue';
 import ConfirmModal from '@/Components/ConfirmModal.vue';
+import SearchSelect, { type SearchSelectOption } from '@/Components/SearchSelect.vue';
 import StatusPill from '@/Components/StatusPill.vue';
-import { formatBRLFromCents } from '@/lib/format';
+import { formatBRL, formatBRLFromCents } from '@/lib/format';
 import type { PillTone } from '@/types/fiscal';
+
+interface RegisterDetail {
+    id: number;
+    vehicle_id: string | null;
+    vehicle_plate: string | null;
+    vehicle_model: string | null;
+    insurance: string | null;
+    origin_city: string | null;
+    destination_city: string | null;
+    payment_code: string | null;
+    fipe_value: number | null;
+    value: number | null;
+    status: string;
+}
+
+interface BatchDocument {
+    id: number;
+    cte_number: string | null;
+    status: string;
+    status_label: string;
+    review_label: string;
+    review_tone: PillTone;
+    review_errors: string[];
+    plate: string;
+    register_id: number | null;
+    origin_city: string;
+    destination_city: string;
+    insurance: string;
+    confirmed_sender: {
+        company_id: number | null;
+        name: string | null;
+        cnpj: string | null;
+        error: string | null;
+    };
+    confirmed_destination: {
+        company_id: number | null;
+        name: string | null;
+        cnpj: string | null;
+        city_id: number | null;
+        city_ibge: string | null;
+        city_name: string | null;
+        city_uf: string | null;
+        error: string | null;
+    };
+    register_detail: RegisterDetail | null;
+    access_key: string | null;
+    protocol: string | null;
+    error_message: string | null;
+    can_remove: boolean;
+}
 
 interface BatchDetail {
     id: number;
@@ -23,27 +75,22 @@ interface BatchDetail {
     party_summary: string;
     ciots: Array<{ id: number; full_number: string; status: string; status_label: string; error_message: string | null }>;
     mdfes: Array<{ id: number; mdfe_number: string | null; status: string; status_label: string; fiscal_status_code: string | null; access_key: string | null }>;
-    documents: Array<{
-        id: number;
-        cte_number: string | null;
-        status: string;
-        status_label: string;
-        plate: string;
-        register_id: number | null;
-        origin_city: string;
-        destination_city: string;
-        insurance: string;
-        access_key: string | null;
-        protocol: string | null;
-        error_message: string | null;
-    }>;
+    documents: BatchDocument[];
     can: { approve: boolean; delete: boolean };
+}
+
+interface CompanyRow {
+    id: number;
+    name: string;
+    cnpj: string;
+    city: string | null;
+    state: string | null;
+    ibge_code: string | null;
 }
 
 const props = defineProps<{
     batch: BatchDetail;
-    companies: Array<{ id: number; name: string; cnpj: string; city: string | null; state: string | null }>;
-    cities: Array<{ id: number; ibge_code: string; name: string; state: string }>;
+    companies: CompanyRow[];
 }>();
 
 usePoll(5000);
@@ -51,9 +98,55 @@ usePoll(5000);
 const busy = ref(false);
 const showApproveModal = ref(false);
 const showDeleteModal = ref(false);
-const partyModal = ref<{ docId: number; role: 'sender' | 'destination' } | null>(null);
-const selectedCompanyId = ref<number>(props.companies[0]?.id ?? 0);
-const selectedCityId = ref<number | null>(props.cities[0]?.id ?? null);
+const registerModalDoc = ref<BatchDocument | null>(null);
+const removeTargetDoc = ref<BatchDocument | null>(null);
+
+const partyModal = ref<{
+    doc: BatchDocument;
+    role: 'sender' | 'destination';
+} | null>(null);
+
+const selectedCompanyId = ref<string | number | null>(null);
+const selectedCityId = ref<string | number | null>(null);
+const selectedCityLabel = ref('');
+const selectedCitySublabel = ref('');
+
+const companyOptions = computed<SearchSelectOption[]>(() =>
+    props.companies.map((c) => ({
+        value: c.id,
+        label: c.name,
+        sublabel: `CNPJ ${c.cnpj}${c.city ? ` · ${c.city}/${c.state || ''}` : ''}`,
+        keywords: `${c.cnpj} ${c.city ?? ''} ${c.state ?? ''}`,
+    })),
+);
+
+function mapRemoteCities(data: unknown): SearchSelectOption[] {
+    const raw = (data as { cities?: Array<{ id: number; name: string; uf: string; ibge_code: string }> })?.cities ?? [];
+    return raw.map((city) => ({
+        value: city.id,
+        label: `${city.name} / ${city.uf}`,
+        sublabel: `IBGE ${city.ibge_code}`,
+    }));
+}
+
+function openPartyModal(doc: BatchDocument, role: 'sender' | 'destination'): void {
+    partyModal.value = { doc, role };
+    if (role === 'sender') {
+        selectedCompanyId.value = doc.confirmed_sender.company_id ?? null;
+        selectedCityId.value = null;
+        selectedCityLabel.value = '';
+        selectedCitySublabel.value = '';
+    } else {
+        selectedCompanyId.value = doc.confirmed_destination.company_id ?? null;
+        selectedCityId.value = doc.confirmed_destination.city_id ?? null;
+        selectedCityLabel.value = doc.confirmed_destination.city_name
+            ? `${doc.confirmed_destination.city_name} / ${doc.confirmed_destination.city_uf || ''}`
+            : '';
+        selectedCitySublabel.value = doc.confirmed_destination.city_ibge
+            ? `IBGE ${doc.confirmed_destination.city_ibge}`
+            : '';
+    }
+}
 
 function submitApprove(): void {
     busy.value = true;
@@ -76,17 +169,31 @@ function submitDelete(): void {
     });
 }
 
+function submitRemoveDocument(): void {
+    if (!removeTargetDoc.value) {
+        return;
+    }
+    busy.value = true;
+    router.delete(`/app/emissoes/lotes-cte/${props.batch.id}/documentos/${removeTargetDoc.value.id}`, {
+        preserveScroll: true,
+        onFinish: () => {
+            busy.value = false;
+            removeTargetDoc.value = null;
+        },
+    });
+}
+
 function submitResolveParty(): void {
-    if (!partyModal.value) {
+    if (!partyModal.value || !selectedCompanyId.value) {
         return;
     }
     busy.value = true;
     router.post(
-        `/app/emissoes/lotes-cte/${props.batch.id}/documentos/${partyModal.value.docId}/conciliar-parte`,
+        `/app/emissoes/lotes-cte/${props.batch.id}/documentos/${partyModal.value.doc.id}/conciliar-parte`,
         {
             role: partyModal.value.role,
-            company_id: selectedCompanyId.value,
-            city_id: partyModal.value.role === 'destination' ? selectedCityId.value : null,
+            company_id: Number(selectedCompanyId.value),
+            city_id: partyModal.value.role === 'destination' && selectedCityId.value ? Number(selectedCityId.value) : null,
         },
         {
             preserveScroll: true,
@@ -192,46 +299,130 @@ function submitResolveParty(): void {
         </div>
 
         <div class="va-card overflow-hidden">
-            <div class="border-b border-[var(--line)] px-4.5 py-3.5">
+            <div class="flex items-center justify-between border-b border-[var(--line)] px-4.5 py-3.5">
                 <h2 class="m-0 text-[15px] font-semibold">Documentos do lote ({{ props.batch.documents.length }})</h2>
+                <span class="text-[10px] text-[var(--muted)]">
+                    {{ props.batch.status === 'draft' ? 'Conferência de seguradora (remetente) e pátio de destino' : 'Acompanhamento fiscal' }}
+                </span>
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full border-collapse">
                     <thead class="border-b border-[var(--line)] bg-[#fafbfe]">
-                        <tr>
+                        <tr v-if="props.batch.status === 'draft'">
+                            <th class="px-3 py-2.5 text-left text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">Placa</th>
+                            <th class="px-3 py-2.5 text-left text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">Conferência</th>
+                            <th class="px-3 py-2.5 text-left text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">Origem</th>
+                            <th class="px-3 py-2.5 text-left text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">Seguradora no registro</th>
+                            <th class="px-3 py-2.5 text-left text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">Remetente confirmado</th>
+                            <th class="px-3 py-2.5 text-left text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">Destino no registro</th>
+                            <th class="px-3 py-2.5 text-left text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">Destinatário / tomador confirmado</th>
+                            <th class="px-3 py-2.5 text-left text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">Pendências</th>
+                            <th class="px-3 py-2.5 text-right text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">Ações</th>
+                        </tr>
+                        <tr v-else>
                             <th class="px-3.5 py-2.5 text-left text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">CT-e / Placa</th>
                             <th class="px-3.5 py-2.5 text-left text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">Situação</th>
                             <th class="px-3.5 py-2.5 text-left text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">Origem → Destino</th>
-                            <th class="px-3.5 py-2.5 text-left text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">Seguradora / Detalhe</th>
+                            <th class="px-3.5 py-2.5 text-left text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">Chave / Detalhe</th>
                             <th class="px-3.5 py-2.5 text-right text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">Ações</th>
                         </tr>
                     </thead>
                     <tbody>
-                        <tr v-for="doc in props.batch.documents" :key="doc.id" class="border-b border-[var(--line)] last:border-b-0">
-                            <td class="px-3.5 py-3">
-                                <b class="mono block text-[12px]">{{ doc.cte_number || `Doc #${doc.id}` }}</b>
-                                <small class="text-[10px] text-[var(--muted)]">Placa {{ doc.plate }} · Remoção #{{ doc.register_id || '—' }}</small>
-                            </td>
-                            <td class="px-3.5 py-3 text-[11px] font-semibold">{{ doc.status_label }}</td>
-                            <td class="px-3.5 py-3 text-[11px]">{{ doc.origin_city }} → {{ doc.destination_city }}</td>
-                            <td class="px-3.5 py-3 text-[11px]">
-                                <div>{{ doc.insurance }}</div>
-                                <small v-if="doc.error_message" class="text-[10px] text-[var(--bad-text)]">{{ doc.error_message }}</small>
-                            </td>
-                            <td class="px-3.5 py-3">
-                                <div class="flex flex-wrap justify-end gap-1.5">
-                                    <template v-if="props.batch.status === 'draft'">
-                                        <button type="button" class="va-btn va-btn-sm" @click="partyModal = { docId: doc.id, role: 'sender' }">
-                                            Conciliar remetente
-                                        </button>
-                                        <button type="button" class="va-btn va-btn-sm" @click="partyModal = { docId: doc.id, role: 'destination' }">
-                                            Conciliar destino
-                                        </button>
+                        <template v-if="props.batch.status === 'draft'">
+                            <tr v-for="doc in props.batch.documents" :key="doc.id" class="border-b border-[var(--line)] align-top last:border-b-0 hover:bg-[var(--soft)]">
+                                <td class="px-3 py-3 whitespace-nowrap">
+                                    <b class="mono block text-[12px]">{{ doc.plate }}</b>
+                                    <small class="text-[10px] text-[var(--muted)]">Remoção #{{ doc.register_id || '—' }}</small>
+                                </td>
+                                <td class="px-3 py-3 whitespace-nowrap">
+                                    <StatusPill :tone="doc.review_tone" :label="doc.review_label" />
+                                </td>
+                                <td class="px-3 py-3 text-[11px] font-medium">{{ doc.origin_city }}</td>
+                                <td class="max-w-[180px] px-3 py-3 text-[11px] text-[var(--text)]">{{ doc.insurance }}</td>
+                                <td class="max-w-[200px] px-3 py-3 text-[11px]">
+                                    <template v-if="doc.confirmed_sender.name">
+                                        <b class="block text-[var(--text)]">{{ doc.confirmed_sender.name }}</b>
+                                        <small class="mono block text-[10px] text-[var(--muted)]">CNPJ {{ doc.confirmed_sender.cnpj || '—' }}</small>
                                     </template>
-                                    <Link :href="`/app/emissoes/cte/${doc.id}`" class="va-btn va-btn-sm no-underline">Abrir CT-e</Link>
-                                </div>
-                            </td>
-                        </tr>
+                                    <span v-else class="text-[11px] font-medium text-[var(--bad-text)]">Não reconhecido</span>
+                                </td>
+                                <td class="px-3 py-3 text-[11px]">{{ doc.destination_city }}</td>
+                                <td class="max-w-[210px] px-3 py-3 text-[11px]">
+                                    <template v-if="doc.confirmed_destination.name">
+                                        <b class="block text-[var(--text)]">{{ doc.confirmed_destination.name }}</b>
+                                        <small class="mono block text-[10px] text-[var(--muted)]">
+                                            CNPJ {{ doc.confirmed_destination.cnpj || '—' }}
+                                            <template v-if="doc.confirmed_destination.city_name">
+                                                · {{ doc.confirmed_destination.city_name }}/{{ doc.confirmed_destination.city_uf }}
+                                            </template>
+                                        </small>
+                                    </template>
+                                    <span v-else class="text-[11px] font-medium text-[var(--bad-text)]">Não reconhecido</span>
+                                </td>
+                                <td class="max-w-[180px] px-3 py-3 text-[10px]">
+                                    <template v-if="doc.review_errors.length > 0">
+                                        <div v-for="(err, idx) in doc.review_errors" :key="idx" class="text-[var(--bad-text)]">{{ err }}</div>
+                                    </template>
+                                    <span v-else class="text-[var(--muted)]">—</span>
+                                </td>
+                                <td class="px-3 py-3">
+                                    <div class="flex flex-wrap justify-end gap-1.5">
+                                        <button type="button" class="va-btn va-btn-sm" @click="openPartyModal(doc, 'sender')">
+                                            <ArrowLeftRight class="h-3 w-3 text-[var(--warn-text)]" />
+                                            <span>Conciliar remetente</span>
+                                        </button>
+                                        <button type="button" class="va-btn va-btn-sm" @click="openPartyModal(doc, 'destination')">
+                                            <ArrowLeftRight class="h-3 w-3 text-[var(--warn-text)]" />
+                                            <span>Conciliar destino</span>
+                                        </button>
+                                        <button
+                                            v-if="doc.register_detail"
+                                            type="button"
+                                            class="va-btn va-btn-sm"
+                                            title="Ver dados do registro de remoção"
+                                            @click="registerModalDoc = doc"
+                                        >
+                                            <Eye class="h-3 w-3 text-[var(--accent)]" />
+                                            <span>Ver registro</span>
+                                        </button>
+                                        <button
+                                            v-if="doc.can_remove"
+                                            type="button"
+                                            class="va-btn va-btn-danger va-btn-sm"
+                                            title="Retirar este registro do lote"
+                                            @click="removeTargetDoc = doc"
+                                        >
+                                            <MinusCircle class="h-3 w-3" />
+                                            <span>Retirar do lote</span>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        </template>
+
+                        <template v-else>
+                            <tr v-for="doc in props.batch.documents" :key="doc.id" class="border-b border-[var(--line)] last:border-b-0">
+                                <td class="px-3.5 py-3">
+                                    <b class="mono block text-[12px]">{{ doc.cte_number || `Doc #${doc.id}` }}</b>
+                                    <small class="text-[10px] text-[var(--muted)]">Placa {{ doc.plate }} · Remoção #{{ doc.register_id || '—' }}</small>
+                                </td>
+                                <td class="px-3.5 py-3"><StatusPill :tone="doc.review_tone" :label="doc.status_label" /></td>
+                                <td class="px-3.5 py-3 text-[11px]">{{ doc.origin_city }} → {{ doc.destination_city }}</td>
+                                <td class="px-3.5 py-3 text-[11px]">
+                                    <div v-if="doc.access_key" class="mono text-[10px] text-[var(--muted)]">{{ doc.access_key }}</div>
+                                    <small v-if="doc.error_message" class="text-[10px] text-[var(--bad-text)]">{{ doc.error_message }}</small>
+                                </td>
+                                <td class="px-3.5 py-3">
+                                    <div class="flex flex-wrap justify-end gap-1.5">
+                                        <button v-if="doc.register_detail" type="button" class="va-btn va-btn-sm" @click="registerModalDoc = doc">
+                                            <Eye class="h-3 w-3" />
+                                            <span>Ver registro</span>
+                                        </button>
+                                        <Link :href="`/app/emissoes/cte/${doc.id}`" class="va-btn va-btn-sm no-underline">Abrir CT-e</Link>
+                                    </div>
+                                </td>
+                            </tr>
+                        </template>
                     </tbody>
                 </table>
             </div>
@@ -262,31 +453,87 @@ function submitResolveParty(): void {
         />
 
         <ConfirmModal
+            :open="removeTargetDoc !== null"
+            eyebrow="Retirar registro do lote"
+            :title="`Retirar placa ${removeTargetDoc?.plate ?? ''} do Lote #${props.batch.id}`"
+            subtitle="Remove este rascunho de CT-e do lote sem excluir a remoção original."
+            confirm-label="Retirar do lote"
+            confirm-variant="danger"
+            :loading="busy"
+            @close="removeTargetDoc = null"
+            @confirm="submitRemoveDocument"
+        />
+
+        <ConfirmModal
+            :open="registerModalDoc !== null"
+            eyebrow="Detalhes da remoção"
+            :title="`Registro #${registerModalDoc?.register_detail?.id ?? ''} · Placa ${registerModalDoc?.plate ?? ''}`"
+            max-width="md"
+            @close="registerModalDoc = null"
+        >
+            <div v-if="registerModalDoc?.register_detail" class="grid grid-cols-2 gap-3.5 text-[12px]">
+                <div><span class="block text-[10px] text-[var(--muted)]">ID Veículo</span><b class="mono">{{ registerModalDoc.register_detail.vehicle_id || '—' }}</b></div>
+                <div><span class="block text-[10px] text-[var(--muted)]">Placa</span><b class="mono">{{ registerModalDoc.register_detail.vehicle_plate || '—' }}</b></div>
+                <div class="col-span-2"><span class="block text-[10px] text-[var(--muted)]">Modelo</span><b>{{ registerModalDoc.register_detail.vehicle_model || '—' }}</b></div>
+                <div class="col-span-2"><span class="block text-[10px] text-[var(--muted)]">Seguradora</span><b>{{ registerModalDoc.register_detail.insurance || '—' }}</b></div>
+                <div><span class="block text-[10px] text-[var(--muted)]">Origem</span><b>{{ registerModalDoc.register_detail.origin_city || '—' }}</b></div>
+                <div><span class="block text-[10px] text-[var(--muted)]">Destino</span><b>{{ registerModalDoc.register_detail.destination_city || '—' }}</b></div>
+                <div><span class="block text-[10px] text-[var(--muted)]">Valor FIPE</span><b class="mono">{{ formatBRL(registerModalDoc.register_detail.fipe_value) }}</b></div>
+                <div><span class="block text-[10px] text-[var(--muted)]">Valor frete</span><b class="mono">{{ formatBRL(registerModalDoc.register_detail.value) }}</b></div>
+                <div><span class="block text-[10px] text-[var(--muted)]">Código pagamento</span><b class="mono">{{ registerModalDoc.register_detail.payment_code || '—' }}</b></div>
+                <div><span class="block text-[10px] text-[var(--muted)]">Situação</span><b>{{ registerModalDoc.register_detail.status }}</b></div>
+            </div>
+            <template #footer>
+                <a
+                    v-if="registerModalDoc?.register_detail"
+                    :href="`/admin/registers/${registerModalDoc.register_detail.id}/edit`"
+                    target="_blank"
+                    class="va-btn no-underline"
+                >
+                    <ExternalLink class="h-3.5 w-3.5" />
+                    <span>Abrir no Admin</span>
+                </a>
+                <button type="button" class="va-btn va-btn-primary" @click="registerModalDoc = null">Fechar</button>
+            </template>
+        </ConfirmModal>
+
+        <ConfirmModal
             :open="partyModal !== null"
             eyebrow="CompanyFiscalAlias"
-            :title="`Conciliar ${partyModal?.role === 'sender' ? 'remetente' : 'destinatário'}`"
-            subtitle="O vínculo será salvo em CompanyFiscalAlias para automatizar lotes futuros."
+            :title="`Conciliar ${partyModal?.role === 'sender' ? 'remetente' : 'destinatário / pátio'}`"
+            :subtitle="
+                partyModal?.role === 'sender'
+                    ? `Seguradora no registro: ${partyModal.doc.insurance}`
+                    : `Destino no registro: ${partyModal?.doc.destination_city ?? ''}`
+            "
             confirm-label="Salvar alias"
             :loading="busy"
             @close="partyModal = null"
             @confirm="submitResolveParty"
         >
-            <div class="flex flex-col gap-3">
+            <div class="flex flex-col gap-3.5">
                 <div class="flex flex-col gap-1">
-                    <label class="text-[11px] font-semibold">Empresa cadastrada *</label>
-                    <select v-model.number="selectedCompanyId" class="va-input">
-                        <option v-for="c in props.companies" :key="c.id" :value="c.id">
-                            {{ c.name }} · {{ c.cnpj }} · {{ c.city }}/{{ c.state }}
-                        </option>
-                    </select>
+                    <label class="text-[11px] font-semibold">
+                        {{ partyModal?.role === 'sender' ? 'Empresa remetente *' : 'Empresa destinatária (pátio) *' }}
+                    </label>
+                    <SearchSelect
+                        v-model="selectedCompanyId"
+                        :options="companyOptions"
+                        placeholder="Pesquisar empresa por nome, CNPJ ou cidade..."
+                        search-placeholder="Digite nome, CNPJ ou cidade..."
+                    />
                 </div>
                 <div v-if="partyModal?.role === 'destination'" class="flex flex-col gap-1">
                     <label class="text-[11px] font-semibold">Município efetivo do destino *</label>
-                    <select v-model.number="selectedCityId" class="va-input">
-                        <option v-for="city in props.cities" :key="city.id" :value="city.id">
-                            {{ city.name }} / {{ city.state }} (IBGE {{ city.ibge_code }})
-                        </option>
-                    </select>
+                    <SearchSelect
+                        v-model="selectedCityId"
+                        remote-url="/app/api/cities/search"
+                        :remote-mapper="mapRemoteCities"
+                        :initial-label="selectedCityLabel"
+                        :initial-sublabel="selectedCitySublabel"
+                        placeholder="Pesquisar município por nome ou IBGE..."
+                        search-placeholder="Digite o nome da cidade ou IBGE..."
+                    />
                 </div>
             </div>
         </ConfirmModal>

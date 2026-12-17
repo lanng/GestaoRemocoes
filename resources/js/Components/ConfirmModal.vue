@@ -45,10 +45,10 @@ const btnVariantClass = {
     <Teleport to="body">
         <div
             v-if="props.open"
-            class="fixed inset-0 z-50 grid place-items-center bg-[#0b182575] p-5 backdrop-blur-[3px]"
+            class="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-[#0b182575] p-5 backdrop-blur-[3px]"
             @click.self="emit('close')"
         >
-            <div class="va-card max-h-[90vh] w-full overflow-y-auto" :class="widthClass[props.maxWidth]">
+            <div class="va-card my-auto w-full overflow-visible" :class="widthClass[props.maxWidth]">
                 <div class="flex items-center justify-between border-b border-[var(--line)] px-4.5 py-3.5 text-[11px] text-[var(--muted)]">
                     <span>{{ props.eyebrow || 'Confirmação' }}</span>
                     <button

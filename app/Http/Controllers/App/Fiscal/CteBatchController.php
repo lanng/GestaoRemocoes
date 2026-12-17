@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\App\Fiscal;
 
+use App\Enums\CteDocumentStatusEnum;
 use App\Enums\CteEmissionBatchStatusEnum;
 use App\Http\Controllers\Controller;
 use App\Models\City;
@@ -11,6 +12,7 @@ use App\Models\CteEmissionBatch;
 use App\Services\Cte\ApproveCteEmissionBatch;
 use App\Services\Cte\CheckCteBatchParties;
 use App\Services\Cte\DeleteDraftCteEmissionBatch;
+use App\Services\Cte\RemoveDraftCteDocument;
 use App\Services\Cte\SaveCteFiscalAlias;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -85,10 +87,24 @@ class CteBatchController extends Controller
         CteEmissionBatch $cteEmissionBatch,
         CheckCteBatchParties $partyChecker,
         DeleteDraftCteEmissionBatch $batchDeleter,
+        RemoveDraftCteDocument $draftRemover,
     ): Response {
         $cteEmissionBatch->load(['creator', 'approver', 'documents.register', 'ciots', 'mdfeDocuments']);
+        $partyReport = $partyChecker->report($cteEmissionBatch);
         $partyReady = $partyChecker->isReady($cteEmissionBatch);
         $partySummary = $partyChecker->summary($cteEmissionBatch);
+
+        $cityByIbge = City::query()
+            ->whereIn(
+                'ibge_code',
+                collect($partyReport)
+                    ->map(static fn (array $r): ?string => $r['destination']['city']['ibge'] ?? null)
+                    ->filter()
+                    ->unique()
+                    ->all()
+            )
+            ->get(['id', 'ibge_code', 'name', 'state'])
+            ->keyBy('ibge_code');
 
         return Inertia::render('Fiscal/CteBatches/Show', [
             'batch' => [
@@ -121,20 +137,74 @@ class CteBatchController extends Controller
                     'fiscal_status_code' => $mdfe->fiscal_status_code,
                     'access_key' => $mdfe->access_key,
                 ])->values(),
-                'documents' => $cteEmissionBatch->documents->map(static fn (CteDocument $doc): array => [
-                    'id' => $doc->id,
-                    'cte_number' => $doc->cte_number,
-                    'status' => $doc->status->value,
-                    'status_label' => $doc->status->label(),
-                    'plate' => $doc->register?->vehicle_plate ?? '—',
-                    'register_id' => $doc->register_id,
-                    'origin_city' => $doc->snapshot['origin_city'] ?? ($doc->snapshot['origin']['name'] ?? '—'),
-                    'destination_city' => $doc->snapshot['destination_city'] ?? ($doc->snapshot['destination']['name'] ?? '—'),
-                    'insurance' => $doc->snapshot['insurance'] ?? '—',
-                    'access_key' => $doc->access_key,
-                    'protocol' => $doc->protocol,
-                    'error_message' => $doc->error_message ?? $doc->fiscal_status_message,
-                ])->values(),
+                'documents' => $cteEmissionBatch->documents->map(static function (CteDocument $doc) use ($partyReport, $cityByIbge, $draftRemover): array {
+                    $check = $partyReport[$doc->id] ?? null;
+                    $senderCompany = $check['sender']['company'] ?? null;
+                    $destCompany = $check['destination']['company'] ?? null;
+                    $destCityInfo = $check['destination']['city'] ?? null;
+                    $destCityModel = isset($destCityInfo['ibge']) ? $cityByIbge->get($destCityInfo['ibge']) : null;
+
+                    $reviewLabel = $doc->status !== CteDocumentStatusEnum::DRAFT
+                        ? ($doc->status === CteDocumentStatusEnum::AUTHORIZED ? 'Já emitido' : $doc->status->label())
+                        : (($check['ready'] ?? false) ? 'Pronto' : 'Pendente');
+
+                    $reviewTone = match ($doc->status) {
+                        CteDocumentStatusEnum::DRAFT => $reviewLabel === 'Pronto' ? 'good' : 'warn',
+                        CteDocumentStatusEnum::AUTHORIZED => 'good',
+                        CteDocumentStatusEnum::REJECTED, CteDocumentStatusEnum::FAILED_BEFORE_AUTHORIZATION, CteDocumentStatusEnum::CANCELLED => 'bad',
+                        default => 'neutral',
+                    };
+
+                    $reg = $doc->register;
+
+                    return [
+                        'id' => $doc->id,
+                        'cte_number' => $doc->cte_number,
+                        'status' => $doc->status->value,
+                        'status_label' => $doc->status->label(),
+                        'review_label' => $reviewLabel,
+                        'review_tone' => $reviewTone,
+                        'review_errors' => $check['errors'] ?? [],
+                        'plate' => $reg?->vehicle_plate ?? ($doc->snapshot['vehicle_plate'] ?? '—'),
+                        'register_id' => $doc->register_id,
+                        'origin_city' => $doc->snapshot['origin_city'] ?? ($doc->snapshot['origin']['name'] ?? '—'),
+                        'destination_city' => $doc->snapshot['destination_city'] ?? ($doc->snapshot['destination']['name'] ?? '—'),
+                        'insurance' => $doc->snapshot['insurance'] ?? '—',
+                        'confirmed_sender' => [
+                            'company_id' => $senderCompany?->id,
+                            'name' => $check['sender']['party']['xNome'] ?? $senderCompany?->name,
+                            'cnpj' => $check['sender']['party']['cnpj'] ?? $senderCompany?->cnpj,
+                            'error' => $check['sender']['error'] ?? null,
+                        ],
+                        'confirmed_destination' => [
+                            'company_id' => $destCompany?->id,
+                            'name' => $check['destination']['party']['xNome'] ?? $destCompany?->name,
+                            'cnpj' => $check['destination']['party']['cnpj'] ?? $destCompany?->cnpj,
+                            'city_id' => $destCityModel?->id,
+                            'city_ibge' => $destCityInfo['ibge'] ?? null,
+                            'city_name' => $destCityInfo['name'] ?? null,
+                            'city_uf' => $destCityInfo['uf'] ?? null,
+                            'error' => $check['destination']['error'] ?? null,
+                        ],
+                        'register_detail' => $reg ? [
+                            'id' => $reg->id,
+                            'vehicle_id' => $reg->vehicle_id,
+                            'vehicle_plate' => $reg->vehicle_plate,
+                            'vehicle_model' => $reg->vehicle_model,
+                            'insurance' => $reg->insurance,
+                            'origin_city' => $reg->origin_city,
+                            'destination_city' => $reg->destination_city,
+                            'payment_code' => $reg->payment_code,
+                            'fipe_value' => $reg->fipe_value !== null ? (float) $reg->fipe_value : null,
+                            'value' => $reg->value !== null ? (float) $reg->value : null,
+                            'status' => is_object($reg->status) && method_exists($reg->status, 'label') ? $reg->status->label() : (string) ($reg->status ?? '—'),
+                        ] : null,
+                        'access_key' => $doc->access_key,
+                        'protocol' => $doc->protocol,
+                        'error_message' => $doc->error_message ?? $doc->fiscal_status_message,
+                        'can_remove' => $draftRemover->canRemove($doc),
+                    ];
+                })->values(),
                 'can' => [
                     'approve' => $cteEmissionBatch->status === CteEmissionBatchStatusEnum::DRAFT && $partyReady,
                     'delete' => $batchDeleter->canDelete($cteEmissionBatch),
@@ -143,12 +213,7 @@ class CteBatchController extends Controller
             'companies' => Company::query()
                 ->where('is_active', true)
                 ->orderBy('name')
-                ->get(['id', 'name', 'cnpj', 'city', 'state'])
-                ->values(),
-            'cities' => City::query()
-                ->orderBy('name')
-                ->limit(100)
-                ->get(['id', 'ibge_code', 'name', 'state'])
+                ->get(['id', 'name', 'cnpj', 'city', 'state', 'ibge_code'])
                 ->values(),
         ]);
     }
@@ -190,6 +255,24 @@ class CteBatchController extends Controller
             );
 
             return back()->with('success', 'Alias fiscal salvo e parte conciliada.');
+        } catch (Throwable $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+    }
+
+    public function removeDocument(
+        CteEmissionBatch $cteEmissionBatch,
+        CteDocument $cteDocument,
+        RemoveDraftCteDocument $remover,
+    ): RedirectResponse {
+        if ($cteDocument->cte_emission_batch_id !== $cteEmissionBatch->id) {
+            return back()->with('error', 'Este documento não pertence a este lote.');
+        }
+
+        try {
+            $remover->handle($cteDocument);
+
+            return back()->with('success', 'Registro retirado do lote.');
         } catch (Throwable $exception) {
             return back()->with('error', $exception->getMessage());
         }

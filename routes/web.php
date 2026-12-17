@@ -33,6 +33,7 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/lotes-cte/{cteEmissionBatch}', [CteBatchController::class, 'show'])->name('batches.show');
             Route::post('/lotes-cte/{cteEmissionBatch}/aprovar', [CteBatchController::class, 'approve'])->name('batches.approve');
             Route::post('/lotes-cte/{cteEmissionBatch}/documentos/{cteDocument}/conciliar-parte', [CteBatchController::class, 'resolveParty'])->name('batches.resolve-party');
+            Route::delete('/lotes-cte/{cteEmissionBatch}/documentos/{cteDocument}', [CteBatchController::class, 'removeDocument'])->name('batches.remove-document');
             Route::delete('/lotes-cte/{cteEmissionBatch}', [CteBatchController::class, 'destroy'])->name('batches.destroy');
 
             Route::get('/cte', [CteController::class, 'index'])->name('cte.index');
