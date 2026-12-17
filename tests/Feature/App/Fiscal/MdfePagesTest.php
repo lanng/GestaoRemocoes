@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\App\Fiscal;
 
+use App\Enums\CiotLineEnum;
 use App\Enums\CteDocumentStatusEnum;
+use App\Models\CteDocument;
 use App\Models\MdfeDocument;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -45,6 +47,11 @@ class MdfePagesTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Fiscal/Mdfe/Form')
                 ->has('line_options', 3)
+                ->has('defaults.today')
+                ->has('defaults.tomorrow')
+                ->has('defaults.ind_alto_desempenho')
+                ->has('defaults.ind_retorno_vazio')
+                ->has('defaults.composicao_veicular')
             );
 
         $this->actingAs($user)
@@ -54,5 +61,52 @@ class MdfePagesTest extends TestCase
                 ->component('Fiscal/Mdfe/Show')
                 ->where('document.id', $mdfe->id)
             );
+    }
+
+    public function test_prefill_new_ciot_returns_consolidated_form_data_for_selected_ctes(): void
+    {
+        $user = User::factory()->create();
+        $cte = CteDocument::factory()->create([
+            'status' => CteDocumentStatusEnum::AUTHORIZED,
+            'snapshot' => [
+                'line' => CiotLineEnum::TankAlcohol->value,
+                'value' => 3536.69,
+                'cargo_weight_kg' => 30000,
+                'origin' => [
+                    'ibge' => '3541406',
+                    'xMun' => 'Presidente Prudente',
+                    'UF' => 'SP',
+                    'cep' => '19010000',
+                ],
+                'destination' => [
+                    'ibge' => '3508504',
+                    'xMun' => 'Caçapava',
+                    'UF' => 'SP',
+                    'cep' => '12280000',
+                ],
+            ],
+        ]);
+
+        $this->actingAs($user)
+            ->postJson(route('app.fiscal.mdfe.prefill-ciot'), [
+                'cte_document_ids' => [$cte->id],
+            ])
+            ->assertOk()
+            ->assertJsonStructure([
+                'ranking',
+                'warnings',
+                'form' => [
+                    'operation_type',
+                    'payer_id',
+                    'delivery_payer_id',
+                    'additional_payers',
+                    'origin' => ['cep', 'cidade', 'uf', 'ibge'],
+                    'destination' => ['cep', 'cidade', 'uf', 'ibge'],
+                    'distance_km',
+                    'freight_value',
+                    'cargo_weight_kg',
+                ],
+            ])
+            ->assertJsonPath('form.freight_value', '3.536,69');
     }
 }

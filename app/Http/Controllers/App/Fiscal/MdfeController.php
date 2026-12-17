@@ -17,6 +17,7 @@ use App\Models\MdfeDocument;
 use App\Models\MdfeDriver;
 use App\Models\MdfeEvent;
 use App\Services\Ciot\CloseCiot;
+use App\Services\Ciot\PrefillCiotFromDocuments;
 use App\Services\Ciot\PrepareMdfeDocument;
 use App\Services\Cte\ReconcileMdfeDocument;
 use App\Services\Dfe\CancelMdfeDocument;
@@ -25,6 +26,8 @@ use App\Services\Dfe\DeleteDraftMdfeDocument;
 use App\Services\Dfe\DownloadFiscalDocumentArchive;
 use App\Services\Dfe\EditRejectedMdfeDocument;
 use App\Services\Dfe\GenerateDamdfePdf;
+use App\Support\PtbrNumeric;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -186,8 +189,83 @@ class MdfeController extends Controller
             'defaults' => [
                 'today' => today()->format('Y-m-d'),
                 'tomorrow' => today()->addDay()->format('Y-m-d'),
+                'ind_alto_desempenho' => (bool) config('ciot.defaults.ind_alto_desempenho', true),
+                'ind_retorno_vazio' => (bool) config('ciot.defaults.ind_retorno_vazio', true),
+                'composicao_veicular' => (bool) config('ciot.defaults.composicao_veicular', false),
             ],
         ]);
+    }
+
+    public function prefillNewCiot(Request $request, PrefillCiotFromDocuments $prefiller): JsonResponse
+    {
+        $validated = $request->validate([
+            'cte_document_ids' => ['required', 'array', 'min:1'],
+            'cte_document_ids.*' => ['integer', 'exists:cte_documents,id'],
+        ]);
+
+        $documents = CteDocument::query()
+            ->whereIn('id', $validated['cte_document_ids'])
+            ->get();
+
+        if ($documents->isEmpty()) {
+            return response()->json(['message' => 'Nenhum CT-e selecionado.'], 422);
+        }
+
+        try {
+            $result = $prefiller->handle($documents);
+            $f = $result['form'] ?? [];
+            $dest = is_array($f['destination'] ?? null) ? $f['destination'] : [];
+            $firstPatio = collect($result['patios'] ?? [])->first();
+
+            if ($dest === [] && $firstPatio !== null) {
+                $dest = [
+                    'cep' => $firstPatio->zipcode ?? '',
+                    'cidade' => $firstPatio->city ?? '',
+                    'uf' => $firstPatio->state ?? '',
+                    'ibge' => $firstPatio->ibge_code ?? '',
+                ];
+            }
+
+            $formatNum = static function (mixed $v): string {
+                if ($v === null || $v === '') {
+                    return '';
+                }
+                if (is_int($v) || is_float($v) || (is_string($v) && is_numeric($v))) {
+                    return number_format((float) $v, 2, ',', '.');
+                }
+                $norm = PtbrNumeric::normalize((string) $v);
+
+                return $norm !== null ? number_format((float) $norm, 2, ',', '.') : '';
+            };
+
+            return response()->json([
+                'ranking' => $result['ranking'] ?? '',
+                'warnings' => $result['warnings'] ?? [],
+                'form' => [
+                    'operation_type' => $f['operation_type'] ?? 'lotation',
+                    'payer_id' => $f['payer_id'] ?? $firstPatio?->id,
+                    'delivery_payer_id' => $f['delivery_payer_id'] ?? $firstPatio?->id,
+                    'additional_payers' => $f['additional_payers'] ?? [],
+                    'origin' => [
+                        'cep' => (string) ($f['origin.cep'] ?? ($f['origin']['cep'] ?? '')),
+                        'cidade' => (string) ($f['origin.cidade'] ?? ($f['origin']['cidade'] ?? '')),
+                        'uf' => (string) ($f['origin.uf'] ?? ($f['origin']['uf'] ?? '')),
+                        'ibge' => (string) ($f['origin.ibge'] ?? ($f['origin']['ibge'] ?? '')),
+                    ],
+                    'destination' => [
+                        'cep' => (string) ($dest['cep'] ?? ''),
+                        'cidade' => (string) ($dest['cidade'] ?? ''),
+                        'uf' => (string) ($dest['uf'] ?? ''),
+                        'ibge' => (string) ($dest['ibge'] ?? ''),
+                    ],
+                    'distance_km' => $formatNum($f['distance_km'] ?? null),
+                    'freight_value' => $formatNum($f['freight_value'] ?? null),
+                    'cargo_weight_kg' => $formatNum($f['cargo_weight_kg'] ?? null),
+                ],
+            ]);
+        } catch (Throwable $exception) {
+            return response()->json(['message' => $exception->getMessage()], 422);
+        }
     }
 
     public function store(Request $request, PrepareMdfeDocument $preparer): RedirectResponse
@@ -196,11 +274,22 @@ class MdfeController extends Controller
             ? CteEmissionBatch::query()->find($request->integer('batch_id'))
             : null;
 
-        try {
-            $result = $preparer->handle($request->all(), $batch);
+        $payload = $request->all();
 
-            if ($result->mdfeDocument !== null) {
-                return redirect()->route('app.fiscal.mdfe.show', $result->mdfeDocument)
+        if (($payload['ciot_mode'] ?? null) === 'new' && is_array($payload['new_ciot'] ?? null)) {
+            $payload['new_ciot']['line'] = $payload['line'] ?? CiotLineEnum::VehicleRemoval->value;
+            $payload['new_ciot']['distance_km'] = PtbrNumeric::normalize($payload['new_ciot']['distance_km'] ?? null) ?? '0';
+            $payload['new_ciot']['freight_value'] = PtbrNumeric::normalize($payload['new_ciot']['freight_value'] ?? null) ?? '0';
+            $payload['new_ciot']['cargo_weight_kg'] = filled($payload['new_ciot']['cargo_weight_kg'] ?? null)
+                ? PtbrNumeric::normalize($payload['new_ciot']['cargo_weight_kg'])
+                : null;
+        }
+
+        try {
+            $result = $preparer->handle($payload, $batch);
+
+            if ($result->mdfe !== null) {
+                return redirect()->route('app.fiscal.mdfe.show', $result->mdfe)
                     ->with('success', 'MDF-e preparado e enfileirado para autorização.');
             }
 

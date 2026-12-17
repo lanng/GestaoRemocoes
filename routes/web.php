@@ -57,6 +57,7 @@ Route::middleware('auth')->group(function (): void {
 
             Route::get('/mdfe', [MdfeController::class, 'index'])->name('mdfe.index');
             Route::get('/mdfe/novo', [MdfeController::class, 'create'])->name('mdfe.create');
+            Route::post('/mdfe/prefill-ciot', [MdfeController::class, 'prefillNewCiot'])->name('mdfe.prefill-ciot');
             Route::post('/mdfe', [MdfeController::class, 'store'])->name('mdfe.store');
             Route::post('/mdfe/xmls-periodo', [MdfeController::class, 'downloadXmlsByPeriod'])->name('mdfe.download-xmls');
             Route::get('/mdfe/{mdfeDocument}', [MdfeController::class, 'show'])->name('mdfe.show');
