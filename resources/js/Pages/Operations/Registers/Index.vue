@@ -424,6 +424,14 @@ function toggleRow(id: number): void {
     }
 }
 
+function openRegisterRow(row: RegisterRow, event: MouseEvent): void {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('a, button, input, select, textarea, label')) {
+        return;
+    }
+    router.visit(`/app/operacional/registros/${row.id}`);
+}
+
 function cellColorClass(color: string | null): string {
     switch (color) {
         case 'blue':
@@ -944,8 +952,9 @@ const statusChips = computed(() => [
                         <tr
                             v-for="row in props.registers.data"
                             :key="row.id"
-                            class="border-b border-[var(--line)] last:border-b-0 hover:bg-[var(--soft)]/60"
+                            class="cursor-pointer border-b border-[var(--line)] last:border-b-0 hover:bg-[var(--soft)]/60"
                             :class="selectedIds.includes(row.id) ? 'bg-[var(--soft)]' : ''"
+                            @click="openRegisterRow(row, $event)"
                         >
                             <td class="px-3 py-2.5 text-center">
                                 <input
