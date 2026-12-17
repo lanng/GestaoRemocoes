@@ -210,9 +210,9 @@ const systemNavItems = [
             @click="mobileDrawerOpen = false"
         />
 
-        <!-- Sidebar (slide-over drawer on mobile, collapsible rail on desktop) -->
+        <!-- Sidebar (slide-over drawer on mobile, sticky full-height collapsible rail on desktop) -->
         <aside
-            class="fixed inset-y-0 left-0 z-[70] flex w-[240px] flex-col gap-3.5 overflow-y-auto border-r border-[var(--line)] bg-[var(--surface)] py-4.5 transition-transform duration-200 lg:static lg:z-auto lg:w-auto lg:translate-x-0"
+            class="fixed inset-y-0 left-0 z-[70] flex w-[240px] flex-col gap-3.5 overflow-y-auto border-r border-[var(--line)] bg-[var(--surface)] py-4.5 transition-transform duration-200 lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:w-auto lg:translate-x-0"
             :class="[
                 mobileDrawerOpen ? 'translate-x-0 shadow-[0_20px_50px_#0004]' : '-translate-x-full',
                 sidebarCollapsed ? 'lg:px-2.5' : 'px-3.5',
