@@ -27,7 +27,7 @@ class SaveCiotRequest extends FormRequest
             'additional_payers' => ['nullable', 'array'],
             'additional_payers.*' => ['string', 'max:20'],
             'origin' => ['required', 'array'],
-            'origin.cep' => ['nullable', 'string', 'max:10'],
+            'origin.cep' => ['required', 'string', 'min:8', 'max:10'],
             'origin.cidade' => ['required', 'string', 'max:100'],
             'origin.uf' => ['required', 'string', 'size:2'],
             'origin.ibge' => ['required', 'string', 'size:7'],

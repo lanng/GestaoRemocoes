@@ -20,13 +20,14 @@ class Company extends Model
 
     protected $fillable = [
         'name', 'cnpj', 'ie', 'street', 'number', 'complement', 'district',
-        'city', 'state', 'zipcode', 'ibge_code', 'is_active',
+        'city', 'state', 'zipcode', 'ibge_code', 'is_active', 'is_copart_yard',
     ];
 
     protected function casts(): array
     {
         return [
             'is_active' => 'boolean',
+            'is_copart_yard' => 'boolean',
         ];
     }
 

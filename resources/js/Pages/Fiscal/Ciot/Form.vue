@@ -37,6 +37,7 @@ interface CiotBatchPrefill {
     batch_id: number;
     ranking?: string;
     warnings?: string[];
+    origins?: Array<{ ibge_code: string; name: string; uf: string }>;
     line?: string;
     operation_type?: string;
     payer_id?: number | null;
@@ -126,6 +127,15 @@ function mapRemoteCities(data: unknown): SearchSelectOption[] {
     }));
 }
 
+const batchOriginOptions = computed<SearchSelectOption[]>(() =>
+    (props.prefill?.origins ?? []).map((city) => ({
+        value: city.ibge_code,
+        label: `${city.name} / ${city.uf}`,
+        sublabel: `IBGE ${city.ibge_code}`,
+        meta: { name: city.name, uf: city.uf, ibge: city.ibge_code },
+    })),
+);
+
 function onCityAutocomplete(side: 'origin' | 'destination', opt: SearchSelectOption | null): void {
     if (!opt?.meta) {
         return;
@@ -133,6 +143,9 @@ function onCityAutocomplete(side: 'origin' | 'destination', opt: SearchSelectOpt
     form[side].cidade = String(opt.meta.name ?? '');
     form[side].uf = String(opt.meta.uf ?? '');
     form[side].ibge = String(opt.meta.ibge ?? '');
+    if (form.origin.ibge.length === 7 && form.destination.ibge.length === 7) {
+        void calculateDistance();
+    }
 }
 
 const operationalProfile = computed(() => (form.line === 'tank_alcohol' ? 'tank_alcohol' : 'vehicle_removal'));
@@ -432,18 +445,31 @@ function submit(emitNow: boolean): void {
                             <div class="va-eyebrow mb-2.5">Origem</div>
                             <div class="grid grid-cols-2 gap-2.5">
                                 <div class="col-span-2 flex flex-col gap-1">
-                                    <label class="text-[11px] font-semibold">CEP (opcional)</label>
+                                    <label class="text-[11px] font-semibold">CEP <span class="text-[var(--accent)]">*</span></label>
                                     <div class="flex gap-1.5">
-                                        <input v-model="form.origin.cep" type="text" maxlength="9" placeholder="00000-000" class="va-input mono" />
+                                        <input v-model="form.origin.cep" type="text" maxlength="9" required placeholder="00000-000" class="va-input mono" />
                                         <button type="button" class="va-btn va-btn-sm" :disabled="cepLoading === 'origin'" @click="lookupCep('origin')">
                                             <Search class="h-3.5 w-3.5" />
                                             <span>CEP</span>
                                         </button>
                                     </div>
+                                    <small v-if="form.errors['origin.cep']" class="text-[10px] text-[var(--bad-text)]">{{ form.errors['origin.cep'] }}</small>
+                                    <small v-else class="text-[10px] text-[var(--muted)]">Obrigatório para geração automática do MDF-e.</small>
                                 </div>
                                 <div class="col-span-2 flex flex-col gap-1">
-                                    <label class="text-[11px] font-semibold">Autocompletar cidade</label>
+                                    <label class="text-[11px] font-semibold">
+                                        {{ batchOriginOptions.length > 0 ? 'Cidade de origem (registros do lote)' : 'Autocompletar cidade' }}
+                                    </label>
                                     <SearchSelect
+                                        v-if="batchOriginOptions.length > 0"
+                                        :model-value="form.origin.ibge || null"
+                                        :options="batchOriginOptions"
+                                        placeholder="Selecione entre as origens do lote..."
+                                        search-placeholder="Filtrar origens do lote..."
+                                        @select="onCityAutocomplete('origin', $event)"
+                                    />
+                                    <SearchSelect
+                                        v-else
                                         :model-value="form.origin.ibge || null"
                                         remote-url="/app/api/cities/search"
                                         :remote-mapper="mapRemoteCities"

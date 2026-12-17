@@ -114,44 +114,69 @@ class CiotController extends Controller
                 try {
                     $result = $prefiller->handle($batch);
                     $f = $result['form'] ?? [];
+                    $origins = collect($result['origins'] ?? [])->map(static fn ($city): array => [
+                        'ibge_code' => (string) $city->ibge_code,
+                        'name' => (string) $city->name,
+                        'uf' => (string) $city->state,
+                    ])->values();
+
+                    $patios = collect($result['patios'] ?? []);
+                    $firstPatio = $patios->first();
+                    $firstOrigin = $origins->first();
+
+                    $payerId = $f['payer_id'] ?? $firstPatio?->id;
+                    $deliveryPayerId = $f['delivery_payer_id'] ?? $firstPatio?->id;
+
+                    $originIbge = $f['origin.ibge'] ?? ($f['origin']['ibge'] ?? ($firstOrigin['ibge_code'] ?? ''));
+                    $originCidade = $f['origin.cidade'] ?? ($f['origin']['cidade'] ?? ($firstOrigin['name'] ?? ''));
+                    $originUf = $f['origin.uf'] ?? ($f['origin']['uf'] ?? ($firstOrigin['uf'] ?? ''));
+
+                    $dest = is_array($f['destination'] ?? null) ? $f['destination'] : [];
+                    if ($dest === [] && $firstPatio !== null) {
+                        $dest = [
+                            'cep' => $firstPatio->zipcode ?? '',
+                            'cidade' => $firstPatio->city ?? '',
+                            'uf' => $firstPatio->state ?? '',
+                            'ibge' => $firstPatio->ibge_code ?? '',
+                        ];
+                    }
+
                     $prefillData = [
                         'batch_id' => $batch->id,
                         'ranking' => $result['ranking'] ?? '',
                         'warnings' => $result['warnings'] ?? [],
+                        'origins' => $origins,
                         'line' => $f['line'] ?? CiotLineEnum::VehicleRemoval->value,
                         'operation_type' => $f['operation_type'] ?? CiotOperationTypeEnum::Lotation->value,
-                        'payer_id' => $f['payer_id'] ?? null,
-                        'delivery_payer_id' => $f['delivery_payer_id'] ?? null,
+                        'payer_id' => $payerId,
+                        'delivery_payer_id' => $deliveryPayerId,
                         'additional_payers' => $f['additional_payers'] ?? [],
                         'origin' => [
-                            'cep' => $f['origin']['cep'] ?? '',
-                            'cidade' => $f['origin']['cidade'] ?? '',
-                            'uf' => $f['origin']['uf'] ?? '',
-                            'ibge' => $f['origin']['ibge'] ?? '',
+                            'cep' => (string) ($f['origin.cep'] ?? ($f['origin']['cep'] ?? '')),
+                            'cidade' => (string) $originCidade,
+                            'uf' => (string) $originUf,
+                            'ibge' => (string) $originIbge,
                         ],
                         'destination' => [
-                            'cep' => $f['destination']['cep'] ?? '',
-                            'cidade' => $f['destination']['cidade'] ?? '',
-                            'uf' => $f['destination']['uf'] ?? '',
-                            'ibge' => $f['destination']['ibge'] ?? '',
+                            'cep' => (string) ($dest['cep'] ?? ''),
+                            'cidade' => (string) ($dest['cidade'] ?? ''),
+                            'uf' => (string) ($dest['uf'] ?? ''),
+                            'ibge' => (string) ($dest['ibge'] ?? ''),
                         ],
-                        'distance_km' => isset($f['distance_km']) && $f['distance_km'] !== ''
+                        'distance_km' => isset($f['distance_km']) && is_numeric($f['distance_km'])
                             ? number_format((float) $f['distance_km'], 2, ',', '.')
                             : '',
-                        'freight_value' => isset($f['freight_value']) && $f['freight_value'] !== ''
-                            ? number_format((float) str_replace(',', '.', str_replace('.', '', (string) $f['freight_value'])), 2, ',', '.')
-                            : '',
-                        'cargo_weight_kg' => isset($f['cargo_weight_kg']) && $f['cargo_weight_kg'] !== ''
-                            ? number_format((float) str_replace(',', '.', str_replace('.', '', (string) $f['cargo_weight_kg'])), 2, ',', '.')
-                            : '',
-                        'travel_start_at' => $f['travel_start_at'] ?? today()->format('Y-m-d'),
-                        'travel_end_at' => $f['travel_end_at'] ?? today()->addDay()->format('Y-m-d'),
+                        'freight_value' => $this->formatPrefillDecimal($f['freight_value'] ?? null),
+                        'cargo_weight_kg' => $this->formatPrefillDecimal($f['cargo_weight_kg'] ?? null),
+                        'travel_start_at' => today()->format('Y-m-d'),
+                        'travel_end_at' => today()->addDay()->format('Y-m-d'),
                     ];
                 } catch (Throwable $exception) {
                     $prefillData = [
                         'batch_id' => $batch->id,
                         'ranking' => '',
                         'warnings' => [$exception->getMessage()],
+                        'origins' => [],
                     ];
                 }
             }
@@ -160,7 +185,7 @@ class CiotController extends Controller
         return Inertia::render('Fiscal/Ciot/Form', [
             'ciot' => null,
             'prefill' => $prefillData,
-            ...$this->formReferenceData(),
+            ...$this->formReferenceData(onlyCopartYards: $batchId !== null),
         ]);
     }
 
@@ -398,15 +423,34 @@ class CiotController extends Controller
         };
     }
 
+    private function formatPrefillDecimal(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return '';
+        }
+
+        if (is_int($value) || is_float($value) || (is_string($value) && is_numeric($value))) {
+            return number_format((float) $value, 2, ',', '.');
+        }
+
+        $normalized = PtbrNumeric::normalize((string) $value);
+
+        return $normalized !== null ? number_format((float) $normalized, 2, ',', '.') : '';
+    }
+
     /**
      * @return array<string, mixed>
      */
-    private function formReferenceData(): array
+    private function formReferenceData(bool $onlyCopartYards = false): array
     {
+        $companiesQuery = Company::query()->where('is_active', true)->orderBy('name');
+
+        if ($onlyCopartYards && Company::query()->where('is_active', true)->where('is_copart_yard', true)->exists()) {
+            $companiesQuery->where('is_copart_yard', true);
+        }
+
         return [
-            'companies' => Company::query()
-                ->where('is_active', true)
-                ->orderBy('name')
+            'companies' => $companiesQuery
                 ->get(['id', 'name', 'cnpj', 'ie', 'city', 'state', 'ibge_code', 'zipcode'])
                 ->map(static fn (Company $c): array => [
                     'id' => $c->id,
