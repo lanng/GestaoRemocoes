@@ -42,6 +42,45 @@ const showZipModal = ref(false);
 const startDate = ref(props.default_period.start);
 const endDate = ref(props.default_period.end);
 const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
+const closeTarget = ref<MdfeRow | null>(null);
+const resumeCiotTarget = ref<MdfeRow | null>(null);
+const busy = ref(false);
+
+function submitClose(): void {
+    if (!closeTarget.value) {
+        return;
+    }
+    busy.value = true;
+    router.post(
+        `/app/emissoes/mdfe/${closeTarget.value.id}/encerrar`,
+        {},
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                busy.value = false;
+                closeTarget.value = null;
+            },
+        },
+    );
+}
+
+function submitResumeCiot(): void {
+    if (!resumeCiotTarget.value) {
+        return;
+    }
+    busy.value = true;
+    router.post(
+        `/app/emissoes/mdfe/${resumeCiotTarget.value.id}/retomar-ciot`,
+        {},
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                busy.value = false;
+                resumeCiotTarget.value = null;
+            },
+        },
+    );
+}
 
 function applyFilters(overrides: Partial<typeof props.filters> = {}): void {
     router.get(
@@ -167,9 +206,25 @@ const chips: Array<{ key: string; label: string; count?: number }> = [
                             <td class="px-3.5 py-3"><StatusPill :tone="doc.tone" :label="doc.fiscal_status_label" /></td>
                             <td class="px-3.5 py-3">
                                 <div class="flex flex-wrap items-center justify-end gap-1.5">
+                                    <button
+                                        v-if="doc.can_close"
+                                        type="button"
+                                        class="va-btn va-btn-warn va-btn-sm"
+                                        @click="closeTarget = doc"
+                                    >
+                                        Encerrar
+                                    </button>
+                                    <button
+                                        v-if="doc.can_resume_ciot"
+                                        type="button"
+                                        class="va-btn va-btn-warn va-btn-sm"
+                                        @click="resumeCiotTarget = doc"
+                                    >
+                                        Retomar CIOT
+                                    </button>
                                     <a v-if="doc.has_xml" :href="`/app/emissoes/mdfe/${doc.id}/xml`" class="va-btn va-btn-sm no-underline">XML</a>
                                     <a v-if="doc.has_pdf" :href="`/app/emissoes/mdfe/${doc.id}/damdfe`" class="va-btn va-btn-sm no-underline">DAMDFE</a>
-                                    <Link :href="`/app/emissoes/mdfe/${doc.id}`" class="grid h-7 w-7 place-items-center rounded-[6px] border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--soft)] hover:text-[var(--accent)]">
+                                    <Link :href="`/app/emissoes/mdfe/${doc.id}`" class="grid h-7 w-7 place-items-center rounded-[6px] border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--soft)] hover:text-[var(--accent)]" title="Abrir detalhes">
                                         <ChevronRight class="h-3.5 w-3.5" />
                                     </Link>
                                 </div>
@@ -208,5 +263,29 @@ const chips: Array<{ key: string; label: string; count?: number }> = [
                 <button type="submit" form="mdfeZipForm" class="va-btn va-btn-primary">Baixar ZIP</button>
             </template>
         </ConfirmModal>
+
+        <ConfirmModal
+            :open="closeTarget !== null"
+            eyebrow="Encerramento integrado SEFAZ + ANTT"
+            :title="`Encerrar operação do MDF-e ${closeTarget?.mdfe_number ?? ''}`"
+            subtitle="1) Envia evento 110112 à SEFAZ no município de destino final.\n2) Após confirmação 132, encerra o CIOT vinculado na ANTT."
+            confirm-label="Confirmar encerramento"
+            confirm-variant="warn"
+            :loading="busy"
+            @close="closeTarget = null"
+            @confirm="submitClose"
+        />
+
+        <ConfirmModal
+            :open="resumeCiotTarget !== null"
+            eyebrow="Retomada ANTT"
+            :title="`Retomar encerramento do CIOT (MDF-e ${resumeCiotTarget?.mdfe_number ?? ''})`"
+            subtitle="O MDF-e já está encerrado (132) na SEFAZ. Esta ação tenta apenas encerrar o CIOT vinculado na ANTT."
+            confirm-label="Encerrar CIOT"
+            confirm-variant="warn"
+            :loading="busy"
+            @close="resumeCiotTarget = null"
+            @confirm="submitResumeCiot"
+        />
     </AppShell>
 </template>

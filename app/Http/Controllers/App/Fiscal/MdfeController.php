@@ -570,7 +570,11 @@ class MdfeController extends Controller
             'created_at' => $doc->created_at?->timezone('America/Sao_Paulo')->format('d/m/Y H:i'),
             'has_xml' => filled($doc->xml_path),
             'has_pdf' => filled($doc->pdf_path) || filled($doc->xml_path),
-            'can_close' => $doc->status === CteDocumentStatusEnum::AUTHORIZED && $doc->fiscal_status_code !== '132',
+            'can_close' => $doc->status === CteDocumentStatusEnum::AUTHORIZED
+                && $doc->emitter === 'direct'
+                && filled($doc->access_key)
+                && filled($doc->protocol)
+                && $doc->fiscal_status_code !== '132',
             'can_resume_ciot' => $doc->fiscal_status_code === '132' && $doc->ciot?->status === CiotStatusEnum::ISSUED,
         ];
     }

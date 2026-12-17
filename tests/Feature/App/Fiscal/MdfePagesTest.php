@@ -25,8 +25,11 @@ class MdfePagesTest extends TestCase
     {
         $user = User::factory()->create();
         $mdfe = MdfeDocument::factory()->create([
-            'status' => CteDocumentStatusEnum::DRAFT,
+            'status' => CteDocumentStatusEnum::AUTHORIZED,
             'emitter' => 'direct',
+            'access_key' => str_repeat('3', 44),
+            'protocol' => '935260000000001',
+            'fiscal_status_code' => '100',
         ]);
 
         $this->actingAs($user)
@@ -39,6 +42,7 @@ class MdfePagesTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Fiscal/Mdfe/Index')
                 ->has('documents.data', 1)
+                ->where('documents.data.0.can_close', true)
             );
 
         $this->actingAs($user)
