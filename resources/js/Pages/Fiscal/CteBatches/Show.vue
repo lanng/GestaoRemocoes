@@ -520,15 +520,14 @@ function submitResolveParty(): void {
                 <div><span class="block text-[10px] text-[var(--muted)]">Situação</span><b>{{ registerModalDoc.register_detail.status }}</b></div>
             </div>
             <template #footer>
-                <a
+                <Link
                     v-if="registerModalDoc?.register_detail"
-                    :href="`/admin/registers/${registerModalDoc.register_detail.id}/edit`"
-                    target="_blank"
+                    :href="`/app/operacional/registros/${registerModalDoc.register_detail.id}`"
                     class="va-btn no-underline"
                 >
                     <ExternalLink class="h-3.5 w-3.5" />
-                    <span>Abrir no Admin</span>
-                </a>
+                    <span>Abrir registro</span>
+                </Link>
                 <button type="button" class="va-btn va-btn-primary" @click="registerModalDoc = null">Fechar</button>
             </template>
         </ConfirmModal>

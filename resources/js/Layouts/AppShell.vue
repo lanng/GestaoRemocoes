@@ -6,6 +6,7 @@ import {
     Building2,
     Calculator,
     CarFront,
+    ClipboardList,
     ExternalLink,
     FileText,
     Layers,
@@ -20,7 +21,7 @@ import { initials } from '@/lib/format';
 import type { BreadcrumbItem, SharedProps } from '@/types/fiscal';
 
 const props = defineProps<{
-    activeModule: 'cte-batches' | 'cte' | 'mdfe' | 'ciot' | 'companies' | 'vehicles' | 'drivers';
+    activeModule: 'registers' | 'cte-batches' | 'cte' | 'mdfe' | 'ciot' | 'companies' | 'vehicles' | 'drivers';
     breadcrumbs: BreadcrumbItem[];
 }>();
 
@@ -68,6 +69,10 @@ watch(
     { immediate: true },
 );
 
+const operationsNavItems = [
+    { key: 'registers', label: 'Registros', href: '/app/operacional/registros', icon: ClipboardList },
+] as const;
+
 const navItems = [
     { key: 'cte-batches', label: 'Lotes de CT-e', href: '/app/emissoes/lotes-cte', icon: Layers },
     { key: 'cte', label: 'CT-e', href: '/app/emissoes/cte', icon: FileText },
@@ -82,7 +87,6 @@ const catalogNavItems = [
 ] as const;
 
 const adminLinks = [
-    { label: 'Remoções', href: '/admin/registers' },
     { label: 'Painel Filament', href: '/admin' },
 ];
 </script>
@@ -110,6 +114,26 @@ const adminLinks = [
                     </small>
                 </div>
             </div>
+
+            <nav class="flex flex-col gap-1">
+                <div class="px-2 pt-1.5 pb-1 text-[9px] font-semibold tracking-[0.1em] text-[var(--muted)] uppercase">
+                    Operacional
+                </div>
+                <Link
+                    v-for="item in operationsNavItems"
+                    :key="item.key"
+                    :href="item.href"
+                    class="flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-2 text-[12px] no-underline transition-colors"
+                    :class="
+                        props.activeModule === item.key
+                            ? 'bg-[var(--soft)] font-semibold text-[var(--accent)]'
+                            : 'font-medium text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--text)]'
+                    "
+                >
+                    <component :is="item.icon" class="h-4 w-4 shrink-0" :stroke-width="1.7" />
+                    <span>{{ item.label }}</span>
+                </Link>
+            </nav>
 
             <nav class="flex flex-col gap-1">
                 <div class="px-2 pt-1.5 pb-1 text-[9px] font-semibold tracking-[0.1em] text-[var(--muted)] uppercase">

@@ -8,6 +8,7 @@ use App\Http\Controllers\App\Fiscal\CteBatchController;
 use App\Http\Controllers\App\Fiscal\CteController;
 use App\Http\Controllers\App\Fiscal\FiscalUtilityController;
 use App\Http\Controllers\App\Fiscal\MdfeController;
+use App\Http\Controllers\App\Operations\RegisterController;
 use App\Http\Controllers\MicrosoftGraphAuthorizationController;
 use Illuminate\Support\Facades\Route;
 
@@ -105,6 +106,27 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/motoristas/{mdfeDriver}/editar', [DriverController::class, 'edit'])->name('drivers.edit');
             Route::put('/motoristas/{mdfeDriver}', [DriverController::class, 'update'])->name('drivers.update');
             Route::delete('/motoristas/{mdfeDriver}', [DriverController::class, 'destroy'])->name('drivers.destroy');
+        });
+
+        Route::prefix('operacional')->name('operations.')->group(function (): void {
+            Route::get('/registros', [RegisterController::class, 'index'])->name('registers.index');
+            Route::get('/registros/novo', [RegisterController::class, 'create'])->name('registers.create');
+            Route::post('/registros', [RegisterController::class, 'store'])->name('registers.store');
+            Route::post('/registros/extrair-pdf', [RegisterController::class, 'extractPdf'])->name('registers.extract-pdf');
+            Route::post('/registros/extrair-whatsapp', [RegisterController::class, 'extractWhatsapp'])->name('registers.extract-whatsapp');
+            Route::post('/registros/lote-cte', [RegisterController::class, 'createCteBatch'])->name('registers.create-cte-batch');
+            Route::post('/registros/situacao-em-massa', [RegisterController::class, 'bulkUpdateStatus'])->name('registers.bulk-status');
+            Route::post('/registros/exportar-excel', [RegisterController::class, 'exportExcel'])->name('registers.export-excel');
+            Route::post('/registros/exportar-json', [RegisterController::class, 'exportJson'])->name('registers.export-json');
+            Route::delete('/registros/excluir-em-massa', [RegisterController::class, 'bulkDestroy'])->name('registers.bulk-destroy');
+            Route::get('/registros/{register}', [RegisterController::class, 'show'])->name('registers.show');
+            Route::get('/registros/{register}/editar', [RegisterController::class, 'edit'])->name('registers.edit');
+            Route::put('/registros/{register}', [RegisterController::class, 'update'])->name('registers.update');
+            Route::delete('/registros/{register}', [RegisterController::class, 'destroy'])->name('registers.destroy');
+            Route::patch('/registros/{register}/condicao', [RegisterController::class, 'updateCondition'])->name('registers.condition');
+            Route::patch('/registros/{register}/cor', [RegisterController::class, 'updateCellColor'])->name('registers.color');
+            Route::post('/registros/{register}/situacao', [RegisterController::class, 'updateStatus'])->name('registers.status');
+            Route::post('/registros/{register}/ciencia-integracao', [RegisterController::class, 'acknowledgeIntegration'])->name('registers.ack-integration');
         });
     });
 });
