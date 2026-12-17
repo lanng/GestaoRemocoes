@@ -14,9 +14,11 @@ use App\Http\Requests\App\Fiscal\SaveCiotRequest;
 use App\Models\Ciot;
 use App\Models\CiotVehicle;
 use App\Models\Company;
+use App\Models\CteEmissionBatch;
 use App\Services\Ciot\CancelCiot;
 use App\Services\Ciot\CloseCiot;
 use App\Services\Ciot\EmitCiotDeclaration;
+use App\Services\Ciot\PrefillCiotFromBatch;
 use App\Support\PtbrNumeric;
 use Carbon\CarbonImmutable;
 use DomainException;
@@ -101,10 +103,63 @@ class CiotController extends Controller
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request, PrefillCiotFromBatch $prefiller): Response
     {
+        $batchId = $request->integer('batch') ?: null;
+        $prefillData = null;
+
+        if ($batchId !== null) {
+            $batch = CteEmissionBatch::query()->find($batchId);
+            if ($batch !== null) {
+                try {
+                    $result = $prefiller->handle($batch);
+                    $f = $result['form'] ?? [];
+                    $prefillData = [
+                        'batch_id' => $batch->id,
+                        'ranking' => $result['ranking'] ?? '',
+                        'warnings' => $result['warnings'] ?? [],
+                        'line' => $f['line'] ?? CiotLineEnum::VehicleRemoval->value,
+                        'operation_type' => $f['operation_type'] ?? CiotOperationTypeEnum::Lotation->value,
+                        'payer_id' => $f['payer_id'] ?? null,
+                        'delivery_payer_id' => $f['delivery_payer_id'] ?? null,
+                        'additional_payers' => $f['additional_payers'] ?? [],
+                        'origin' => [
+                            'cep' => $f['origin']['cep'] ?? '',
+                            'cidade' => $f['origin']['cidade'] ?? '',
+                            'uf' => $f['origin']['uf'] ?? '',
+                            'ibge' => $f['origin']['ibge'] ?? '',
+                        ],
+                        'destination' => [
+                            'cep' => $f['destination']['cep'] ?? '',
+                            'cidade' => $f['destination']['cidade'] ?? '',
+                            'uf' => $f['destination']['uf'] ?? '',
+                            'ibge' => $f['destination']['ibge'] ?? '',
+                        ],
+                        'distance_km' => isset($f['distance_km']) && $f['distance_km'] !== ''
+                            ? number_format((float) $f['distance_km'], 2, ',', '.')
+                            : '',
+                        'freight_value' => isset($f['freight_value']) && $f['freight_value'] !== ''
+                            ? number_format((float) str_replace(',', '.', str_replace('.', '', (string) $f['freight_value'])), 2, ',', '.')
+                            : '',
+                        'cargo_weight_kg' => isset($f['cargo_weight_kg']) && $f['cargo_weight_kg'] !== ''
+                            ? number_format((float) str_replace(',', '.', str_replace('.', '', (string) $f['cargo_weight_kg'])), 2, ',', '.')
+                            : '',
+                        'travel_start_at' => $f['travel_start_at'] ?? today()->format('Y-m-d'),
+                        'travel_end_at' => $f['travel_end_at'] ?? today()->addDay()->format('Y-m-d'),
+                    ];
+                } catch (Throwable $exception) {
+                    $prefillData = [
+                        'batch_id' => $batch->id,
+                        'ranking' => '',
+                        'warnings' => [$exception->getMessage()],
+                    ];
+                }
+            }
+        }
+
         return Inertia::render('Fiscal/Ciot/Form', [
             'ciot' => null,
+            'prefill' => $prefillData,
             ...$this->formReferenceData(),
         ]);
     }
@@ -163,6 +218,9 @@ class CiotController extends Controller
             $payload = $this->prepareAttributes($request->validated());
             $payload['public_id'] = Str::uuid()->toString();
             $payload['status'] = CiotStatusEnum::DRAFT->value;
+            if ($request->integer('cte_emission_batch_id') > 0) {
+                $payload['cte_emission_batch_id'] = $request->integer('cte_emission_batch_id');
+            }
             $ciot = Ciot::query()->create($payload);
         } catch (DomainException $exception) {
             return back()->withInput()->with('error', $exception->getMessage());

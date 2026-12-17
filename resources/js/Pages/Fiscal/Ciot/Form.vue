@@ -33,8 +33,27 @@ interface CiotFormInitial {
     };
 }
 
+interface CiotBatchPrefill {
+    batch_id: number;
+    ranking?: string;
+    warnings?: string[];
+    line?: string;
+    operation_type?: string;
+    payer_id?: number | null;
+    delivery_payer_id?: number | null;
+    additional_payers?: string[];
+    origin?: { cep: string; cidade: string; uf: string; ibge: string };
+    destination?: { cep: string; cidade: string; uf: string; ibge: string };
+    distance_km?: string;
+    freight_value?: string;
+    cargo_weight_kg?: string;
+    travel_start_at?: string;
+    travel_end_at?: string;
+}
+
 const props = defineProps<{
     ciot: CiotFormInitial | null;
+    prefill?: CiotBatchPrefill | null;
     companies: CompanyOption[];
     vehicles: FleetVehicleOption[];
     cargo_types: Array<{ value: string; label: string }>;
@@ -56,29 +75,30 @@ const helperMessage = ref<string | null>(null);
 const anttResult = ref<AnttCalculationResult | null>(null);
 
 const form = useForm({
-    line: props.ciot?.line ?? 'vehicle_removal',
-    operation_type: props.ciot?.operation_type ?? 'lotation',
-    payer_id: props.ciot?.payer_id ?? (props.companies[0]?.id ?? null),
-    delivery_payer_id: props.ciot?.delivery_payer_id ?? (props.companies[0]?.id ?? null),
-    additional_payers: props.ciot?.additional_payers ?? ([] as string[]),
+    cte_emission_batch_id: props.prefill?.batch_id ?? null,
+    line: props.ciot?.line ?? props.prefill?.line ?? 'vehicle_removal',
+    operation_type: props.ciot?.operation_type ?? props.prefill?.operation_type ?? 'lotation',
+    payer_id: props.ciot?.payer_id ?? props.prefill?.payer_id ?? (props.companies[0]?.id ?? null),
+    delivery_payer_id: props.ciot?.delivery_payer_id ?? props.prefill?.delivery_payer_id ?? (props.companies[0]?.id ?? null),
+    additional_payers: props.ciot?.additional_payers ?? props.prefill?.additional_payers ?? ([] as string[]),
     origin: {
-        cep: props.ciot?.origin.cep ?? '',
-        cidade: props.ciot?.origin.cidade ?? '',
-        uf: props.ciot?.origin.uf ?? '',
-        ibge: props.ciot?.origin.ibge ?? '',
+        cep: props.ciot?.origin.cep ?? props.prefill?.origin?.cep ?? '',
+        cidade: props.ciot?.origin.cidade ?? props.prefill?.origin?.cidade ?? '',
+        uf: props.ciot?.origin.uf ?? props.prefill?.origin?.uf ?? '',
+        ibge: props.ciot?.origin.ibge ?? props.prefill?.origin?.ibge ?? '',
     },
     destination: {
-        cep: props.ciot?.destination.cep ?? '',
-        cidade: props.ciot?.destination.cidade ?? '',
-        uf: props.ciot?.destination.uf ?? '',
-        ibge: props.ciot?.destination.ibge ?? '',
+        cep: props.ciot?.destination.cep ?? props.prefill?.destination?.cep ?? '',
+        cidade: props.ciot?.destination.cidade ?? props.prefill?.destination?.cidade ?? '',
+        uf: props.ciot?.destination.uf ?? props.prefill?.destination?.uf ?? '',
+        ibge: props.ciot?.destination.ibge ?? props.prefill?.destination?.ibge ?? '',
     },
-    distance_km: props.ciot?.distance_km ?? '',
-    freight_value: props.ciot?.freight_value ?? '',
-    cargo_weight_kg: props.ciot?.cargo_weight_kg ?? '',
+    distance_km: props.ciot?.distance_km ?? props.prefill?.distance_km ?? '',
+    freight_value: props.ciot?.freight_value ?? props.prefill?.freight_value ?? '',
+    cargo_weight_kg: props.ciot?.cargo_weight_kg ?? props.prefill?.cargo_weight_kg ?? '',
     vehicle_ids: props.ciot?.vehicle_ids ?? ([] as number[]),
-    travel_start_at: props.ciot?.travel_start_at ?? props.defaults.today,
-    travel_end_at: props.ciot?.travel_end_at ?? props.defaults.tomorrow,
+    travel_start_at: props.ciot?.travel_start_at ?? props.prefill?.travel_start_at ?? props.defaults.today,
+    travel_end_at: props.ciot?.travel_end_at ?? props.prefill?.travel_end_at ?? props.defaults.tomorrow,
     indicators: {
         ind_alto_desempenho: props.ciot?.indicators.ind_alto_desempenho ?? props.defaults.ind_alto_desempenho,
         ind_retorno_vazio: props.ciot?.indicators.ind_retorno_vazio ?? props.defaults.ind_retorno_vazio,
@@ -297,6 +317,12 @@ function submit(emitNow: boolean): void {
                 </p>
             </div>
             <Link href="/app/emissoes/ciot" class="va-btn no-underline">Cancelar</Link>
+        </div>
+
+        <div v-if="props.prefill" class="va-note va-note-info mb-4">
+            <strong class="block">Pré-preenchido a partir do Lote #{{ props.prefill.batch_id }}</strong>
+            <div v-if="props.prefill.ranking" class="mt-1 whitespace-pre-line">{{ props.prefill.ranking }}</div>
+            <div v-for="(w, idx) in props.prefill.warnings || []" :key="idx" class="mt-1 text-[var(--warn-text)]">⚠ {{ w }}</div>
         </div>
 
         <StepperNav

@@ -24,12 +24,14 @@ const props = defineProps<{
 const step = ref(1);
 const brUfs = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
 
+const initialEligibleCtes = props.eligible_ctes_by_line['vehicle_removal'] ?? [];
+
 const form = useForm({
     batch_id: props.batch_id,
     line: 'vehicle_removal',
-    cte_document_ids: [] as number[],
+    cte_document_ids: props.batch_id ? initialEligibleCtes.map((c) => c.id) : ([] as number[]),
     ciot_mode: 'existing' as 'existing' | 'new',
-    ciot_id: null as number | null,
+    ciot_id: (props.eligible_ciots_by_line['vehicle_removal'] ?? [])[0]?.id ?? null,
     general_cargo: {
         type: '05',
         ncm: '',

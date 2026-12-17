@@ -273,6 +273,13 @@ function submitResolveParty(): void {
                 >
                     Aprovar lote
                 </button>
+                <Link
+                    v-if="props.batch.status !== 'draft' && !props.batch.ciots.some((c) => c.status !== 'canceled')"
+                    :href="`/app/emissoes/ciot/novo?batch=${props.batch.id}`"
+                    class="va-btn va-btn-good no-underline"
+                >
+                    Gerar CIOT
+                </Link>
                 <Link v-if="props.batch.status !== 'draft'" :href="`/app/emissoes/mdfe/novo?batch=${props.batch.id}`" class="va-btn va-btn-primary no-underline">
                     Preparar MDF-e
                 </Link>
