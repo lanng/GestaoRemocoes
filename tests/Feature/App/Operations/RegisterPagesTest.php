@@ -147,4 +147,41 @@ class RegisterPagesTest extends TestCase
         $this->assertSame(RegisterStatusEnum::COLLECTED, $register->status);
         $this->assertSame('ABC1D23', $register->driver_plate);
     }
+
+    public function test_column_filters_filter_by_color_cities_and_deadline_dates(): void
+    {
+        $user = User::factory()->create();
+
+        Register::factory()->create([
+            'vehicle_plate' => 'RED1A11',
+            'origin_city' => 'Presidente Prudente',
+            'destination_city' => 'Caçapava',
+            'destination_city_color' => 'green',
+            'deadline_withdraw' => '2026-12-20',
+            'status' => RegisterStatusEnum::AVAILABLE,
+        ]);
+
+        Register::factory()->create([
+            'vehicle_plate' => 'BLU2B22',
+            'origin_city' => 'São Carlos',
+            'destination_city' => 'Itaquaquecetuba',
+            'destination_city_color' => 'yellow',
+            'deadline_withdraw' => '2026-12-25',
+            'status' => RegisterStatusEnum::PENDING,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('app.operations.registers.index', [
+                'destination_city_color' => 'green',
+                'origin_cities' => ['Presidente Prudente'],
+                'deadline_withdraw_from' => '2026-12-19',
+                'deadline_withdraw_until' => '2026-12-21',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Operations/Registers/Index')
+                ->has('registers.data', 1)
+                ->where('registers.data.0.vehicle_plate', 'RED1A11')
+            );
+    }
 }

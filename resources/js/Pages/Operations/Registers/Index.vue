@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import {
     AlertTriangle,
@@ -8,11 +8,10 @@ import {
     ChevronRight,
     ClipboardList,
     Clock,
-    Download,
-    ExternalLink,
     FileCode2,
     FileSpreadsheet,
     FileText,
+    Filter,
     Layers,
     Pencil,
     Plus,
@@ -20,12 +19,12 @@ import {
     Search,
     Trash2,
     Truck,
+    X,
 } from 'lucide-vue-next';
 import AppShell from '@/Layouts/AppShell.vue';
 import ConfirmModal from '@/Components/ConfirmModal.vue';
 import KpiCard from '@/Components/KpiCard.vue';
 import PaginationBar from '@/Components/PaginationBar.vue';
-import SearchSelect, { type SearchSelectOption } from '@/Components/SearchSelect.vue';
 import StatusPill from '@/Components/StatusPill.vue';
 import { formatBRL } from '@/lib/format';
 import type { Paginated, PillTone } from '@/types/fiscal';
@@ -37,6 +36,16 @@ type ColorAttr =
     | 'destination_city_color'
     | 'deadline_withdraw_color'
     | 'deadline_delivery_color';
+
+type FilterColumn =
+    | 'vehicle_plate'
+    | 'vehicle_model'
+    | 'origin_city'
+    | 'destination_city'
+    | 'deadline_withdraw'
+    | 'deadline_delivery'
+    | 'status'
+    | 'tow_yard';
 
 interface RegisterRow {
     id: number;
@@ -66,18 +75,30 @@ interface RegisterRow {
     raw_colors: Record<ColorAttr, string>;
 }
 
+interface FiltersState {
+    status: string;
+    company: string;
+    cte_autorizado: string;
+    origin_cities: string[];
+    destination_cities: string[];
+    tow_yard: string;
+    deadline_withdraw_from: string;
+    deadline_withdraw_until: string;
+    deadline_delivery_from: string;
+    deadline_delivery_until: string;
+    vehicle_plate_color: string;
+    vehicle_model_color: string;
+    origin_city_color: string;
+    destination_city_color: string;
+    deadline_withdraw_color: string;
+    deadline_delivery_color: string;
+    search: string;
+    per_page: number;
+}
+
 const props = defineProps<{
     registers: Paginated<RegisterRow>;
-    filters: {
-        status: string;
-        company: string;
-        cte_autorizado: string;
-        origin_city: string;
-        destination_city: string;
-        tow_yard: string;
-        search: string;
-        per_page: number;
-    };
+    filters: FiltersState;
     kpis: {
         pending_and_analysis: number;
         available: number;
@@ -89,21 +110,26 @@ const props = defineProps<{
     origin_cities: string[];
     destination_cities: string[];
     tow_yards: string[];
+    color_filter_choices: Record<ColorAttr, Array<{ value: string; label: string }>>;
     color_choices: Record<ColorAttr, Array<{ value: string; label: string }>>;
 }>();
 
 const search = ref(props.filters.search);
 const company = ref(props.filters.company);
 const cteFilter = ref(props.filters.cte_autorizado);
-const originCity = ref<string | null>(props.filters.origin_city || null);
-const destinationCity = ref<string | null>(props.filters.destination_city || null);
-const towYard = ref<string | null>(props.filters.tow_yard || null);
 const perPage = ref(props.filters.per_page);
 
 const selectedIds = ref<number[]>([]);
 const busy = ref(false);
 const copyFeedback = ref<string | null>(null);
 const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
+
+// Floating column filter popover state
+const openPopover = ref<FilterColumn | null>(null);
+const popoverPos = ref<{ top: number; left: number }>({ top: 0, left: 0 });
+const popoverSearch = ref('');
+const popoverRef = ref<HTMLElement | null>(null);
+const dateDraft = ref({ from: '', until: '' });
 
 // Cell color modal
 const colorTarget = ref<{ row: RegisterRow; attr: ColorAttr; label: string } | null>(null);
@@ -130,16 +156,6 @@ const batchForm = ref({
 // Bulk delete modal
 const bulkDeleteOpen = ref(false);
 
-const originOptions = computed<SearchSelectOption[]>(() =>
-    props.origin_cities.map((c) => ({ value: c, label: c })),
-);
-const destinationOptions = computed<SearchSelectOption[]>(() =>
-    props.destination_cities.map((c) => ({ value: c, label: c })),
-);
-const towYardOptions = computed<SearchSelectOption[]>(() =>
-    props.tow_yards.map((t) => ({ value: t, label: t })),
-);
-
 const allSelected = computed(() =>
     props.registers.data.length > 0 && props.registers.data.every((r) => selectedIds.value.includes(r.id)),
 );
@@ -151,6 +167,245 @@ const selectedRows = computed(() =>
 const selectedWithAuthorizedCte = computed(() =>
     selectedRows.value.filter((r) => r.latest_cte_number !== null),
 );
+
+const activeFilterCount = computed(() => {
+    let count = 0;
+    const f = props.filters;
+    if (f.status) count++;
+    if (f.company) count++;
+    if (f.cte_autorizado) count++;
+    if (f.origin_cities.length > 0) count++;
+    if (f.destination_cities.length > 0) count++;
+    if (f.tow_yard) count++;
+    if (f.deadline_withdraw_from || f.deadline_withdraw_until) count++;
+    if (f.deadline_delivery_from || f.deadline_delivery_until) count++;
+    if (f.vehicle_plate_color) count++;
+    if (f.vehicle_model_color) count++;
+    if (f.origin_city_color) count++;
+    if (f.destination_city_color) count++;
+    if (f.deadline_withdraw_color) count++;
+    if (f.deadline_delivery_color) count++;
+    if (f.search) count++;
+    return count;
+});
+
+function isColumnActive(col: FilterColumn): boolean {
+    const f = props.filters;
+    switch (col) {
+        case 'vehicle_plate':
+            return f.vehicle_plate_color !== '';
+        case 'vehicle_model':
+            return f.vehicle_model_color !== '';
+        case 'origin_city':
+            return f.origin_city_color !== '' || f.origin_cities.length > 0;
+        case 'destination_city':
+            return f.destination_city_color !== '' || f.destination_cities.length > 0;
+        case 'deadline_withdraw':
+            return f.deadline_withdraw_color !== '' || f.deadline_withdraw_from !== '' || f.deadline_withdraw_until !== '';
+        case 'deadline_delivery':
+            return f.deadline_delivery_color !== '' || f.deadline_delivery_from !== '' || f.deadline_delivery_until !== '';
+        case 'status':
+            return f.status !== '';
+        case 'tow_yard':
+            return f.tow_yard !== '';
+    }
+}
+
+function togglePopover(col: FilterColumn, event: MouseEvent): void {
+    if (openPopover.value === col) {
+        openPopover.value = null;
+        return;
+    }
+
+    const trigger = event.currentTarget as HTMLElement;
+    const rect = trigger.getBoundingClientRect();
+    const popoverWidth = 272;
+    const maxLeft = Math.max(12, window.innerWidth - popoverWidth - 16);
+    popoverPos.value = {
+        top: rect.bottom + 6,
+        left: Math.min(Math.max(12, rect.left - 40), maxLeft),
+    };
+    popoverSearch.value = '';
+
+    if (col === 'deadline_withdraw') {
+        dateDraft.value = {
+            from: props.filters.deadline_withdraw_from,
+            until: props.filters.deadline_withdraw_until,
+        };
+    } else if (col === 'deadline_delivery') {
+        dateDraft.value = {
+            from: props.filters.deadline_delivery_from,
+            until: props.filters.deadline_delivery_until,
+        };
+    }
+
+    openPopover.value = col;
+}
+
+function onDocumentClick(event: MouseEvent): void {
+    if (!openPopover.value) {
+        return;
+    }
+    const target = event.target as HTMLElement;
+    if (popoverRef.value?.contains(target) || target.closest('[data-col-filter-trigger]')) {
+        return;
+    }
+    openPopover.value = null;
+}
+
+function onKeyDown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+        openPopover.value = null;
+    }
+}
+
+onMounted(() => {
+    document.addEventListener('mousedown', onDocumentClick);
+    document.addEventListener('keydown', onKeyDown);
+});
+
+onBeforeUnmount(() => {
+    document.removeEventListener('mousedown', onDocumentClick);
+    document.removeEventListener('keydown', onKeyDown);
+});
+
+function buildQuery(overrides: Partial<FiltersState> = {}): Record<string, string | number | string[]> {
+    const merged: FiltersState = {
+        ...props.filters,
+        search: search.value,
+        company: company.value,
+        cte_autorizado: cteFilter.value,
+        per_page: perPage.value,
+        ...overrides,
+    };
+
+    const query: Record<string, string | number | string[]> = {};
+    for (const [k, v] of Object.entries(merged)) {
+        if (Array.isArray(v)) {
+            if (v.length > 0) {
+                query[k] = v;
+            }
+        } else if (v !== '' && v !== null && v !== undefined) {
+            if (k === 'per_page' && v === 25) {
+                continue;
+            }
+            query[k] = v as string | number;
+        }
+    }
+    return query;
+}
+
+function applyFilters(overrides: Partial<FiltersState> = {}, closeMenu = false): void {
+    selectedIds.value = [];
+    if (closeMenu) {
+        openPopover.value = null;
+    }
+    router.get('/app/operacional/registros', buildQuery(overrides), {
+        preserveState: true,
+        preserveScroll: true,
+        replace: true,
+    });
+}
+
+function clearAllFilters(): void {
+    search.value = '';
+    company.value = '';
+    cteFilter.value = '';
+    openPopover.value = null;
+    selectedIds.value = [];
+    router.get('/app/operacional/registros', perPage.value !== 25 ? { per_page: perPage.value } : {}, {
+        preserveState: true,
+        preserveScroll: true,
+        replace: true,
+    });
+}
+
+function clearColumn(col: FilterColumn): void {
+    switch (col) {
+        case 'vehicle_plate':
+            applyFilters({ vehicle_plate_color: '' }, true);
+            break;
+        case 'vehicle_model':
+            applyFilters({ vehicle_model_color: '' }, true);
+            break;
+        case 'origin_city':
+            applyFilters({ origin_city_color: '', origin_cities: [] }, true);
+            break;
+        case 'destination_city':
+            applyFilters({ destination_city_color: '', destination_cities: [] }, true);
+            break;
+        case 'deadline_withdraw':
+            applyFilters({ deadline_withdraw_color: '', deadline_withdraw_from: '', deadline_withdraw_until: '' }, true);
+            break;
+        case 'deadline_delivery':
+            applyFilters({ deadline_delivery_color: '', deadline_delivery_from: '', deadline_delivery_until: '' }, true);
+            break;
+        case 'status':
+            applyFilters({ status: '' }, true);
+            break;
+        case 'tow_yard':
+            applyFilters({ tow_yard: '' }, true);
+            break;
+    }
+}
+
+function toggleCityFilter(side: 'origin_cities' | 'destination_cities', city: string): void {
+    const current = [...props.filters[side]];
+    const idx = current.indexOf(city);
+    if (idx >= 0) {
+        current.splice(idx, 1);
+    } else {
+        current.push(city);
+    }
+    applyFilters({ [side]: current });
+}
+
+function applyDateRange(col: 'deadline_withdraw' | 'deadline_delivery'): void {
+    if (col === 'deadline_withdraw') {
+        applyFilters({
+            deadline_withdraw_from: dateDraft.value.from,
+            deadline_withdraw_until: dateDraft.value.until,
+        }, true);
+    } else {
+        applyFilters({
+            deadline_delivery_from: dateDraft.value.from,
+            deadline_delivery_until: dateDraft.value.until,
+        }, true);
+    }
+}
+
+const filteredOriginCities = computed(() => {
+    const q = popoverSearch.value.trim().toLowerCase();
+    if (!q) return props.origin_cities;
+    return props.origin_cities.filter((c) => c.toLowerCase().includes(q));
+});
+
+const filteredDestinationCities = computed(() => {
+    const q = popoverSearch.value.trim().toLowerCase();
+    if (!q) return props.destination_cities;
+    return props.destination_cities.filter((c) => c.toLowerCase().includes(q));
+});
+
+const filteredTowYards = computed(() => {
+    const q = popoverSearch.value.trim().toLowerCase();
+    if (!q) return props.tow_yards;
+    return props.tow_yards.filter((t) => t.toLowerCase().includes(q));
+});
+
+function colorDotClass(value: string): string {
+    switch (value) {
+        case 'blue':
+            return 'bg-[#1d4ed8]';
+        case 'red':
+            return 'bg-[#dc2626]';
+        case 'yellow':
+            return 'bg-[#d97706]';
+        case 'green':
+            return 'bg-[#15803d]';
+        default:
+            return 'bg-[#9ca3af]';
+    }
+}
 
 function toggleAll(): void {
     if (allSelected.value) {
@@ -167,34 +422,6 @@ function toggleRow(id: number): void {
     } else {
         selectedIds.value.push(id);
     }
-}
-
-function applyFilters(overrides: Record<string, string | number | null> = {}): void {
-    selectedIds.value = [];
-    router.get(
-        '/app/operacional/registros',
-        {
-            status: overrides.status !== undefined ? overrides.status : props.filters.status,
-            company: overrides.company !== undefined ? overrides.company : company.value,
-            cte_autorizado: overrides.cte_autorizado !== undefined ? overrides.cte_autorizado : cteFilter.value,
-            origin_city: overrides.origin_city !== undefined ? overrides.origin_city : (originCity.value ?? ''),
-            destination_city: overrides.destination_city !== undefined ? overrides.destination_city : (destinationCity.value ?? ''),
-            tow_yard: overrides.tow_yard !== undefined ? overrides.tow_yard : (towYard.value ?? ''),
-            search: overrides.search !== undefined ? overrides.search : search.value,
-            per_page: overrides.per_page !== undefined ? overrides.per_page : perPage.value,
-        },
-        { preserveState: true, preserveScroll: true, replace: true },
-    );
-}
-
-function clearFilters(): void {
-    search.value = '';
-    company.value = '';
-    cteFilter.value = '';
-    originCity.value = null;
-    destinationCity.value = null;
-    towYard.value = null;
-    applyFilters({ status: '', company: '', cte_autorizado: '', origin_city: '', destination_city: '', tow_yard: '', search: '' });
 }
 
 function cellColorClass(color: string | null): string {
@@ -395,18 +622,10 @@ async function copySelectedAsImage(): Promise<void> {
     ctx.fillRect(0, 0, width, height);
 
     const colorHex = (c: string | null): string => {
-        if (c === 'blue') {
-            return '#1d4ed8';
-        }
-        if (c === 'red') {
-            return '#dc2626';
-        }
-        if (c === 'yellow') {
-            return '#b45309';
-        }
-        if (c === 'green') {
-            return '#15803d';
-        }
+        if (c === 'blue') return '#1d4ed8';
+        if (c === 'red') return '#dc2626';
+        if (c === 'yellow') return '#b45309';
+        if (c === 'green') return '#15803d';
         return '#18181b';
     };
 
@@ -508,7 +727,7 @@ const statusChips = computed(() => [
                     Registros de Remoção
                 </h1>
                 <p class="mt-1 mb-0 text-[12px] text-[var(--muted)]">
-                    Planilha operacional com destaques clicáveis, condição inline, filtros rápidos e geração de lotes de CT-e.
+                    Planilha operacional com filtros por coluna (cores, cidades, datas e locais), condição inline e lotes de CT-e.
                 </p>
             </div>
             <Link href="/app/operacional/registros/novo" class="va-btn va-btn-primary no-underline">
@@ -529,81 +748,63 @@ const statusChips = computed(() => [
         </div>
 
         <div class="va-card overflow-hidden">
-            <div class="flex flex-col gap-3 border-b border-[var(--line)] px-4.5 py-3">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex flex-wrap items-center gap-1.5">
-                        <button
-                            v-for="item in statusChips"
-                            :key="item.key"
-                            type="button"
-                            class="inline-flex items-center gap-1.5 rounded-[6px] border px-2.5 py-1 text-[11px]"
-                            :class="
-                                props.filters.status === item.key
-                                    ? 'border-[#cfd8ff] bg-[var(--soft)] font-semibold text-[var(--accent)]'
-                                    : 'border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--text)]'
-                            "
-                            @click="applyFilters({ status: item.key })"
-                        >
-                            <span>{{ item.label }}</span>
-                        </button>
-                    </div>
-
-                    <div class="flex min-w-[260px] items-center gap-1.5 rounded-[6px] border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1">
-                        <Search class="h-3.5 w-3.5 text-[var(--muted)]" />
-                        <input
-                            v-model="search"
-                            type="text"
-                            placeholder="Buscar placa(s), modelo, cidade ou CT-e..."
-                            class="w-full border-0 bg-transparent text-[11px] outline-none"
-                            @keyup.enter="applyFilters()"
-                        />
-                    </div>
+            <div class="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--line)] px-4 py-3">
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <button
+                        v-for="item in statusChips"
+                        :key="item.key"
+                        type="button"
+                        class="inline-flex items-center gap-1.5 rounded-[6px] border px-2.5 py-1 text-[11px]"
+                        :class="
+                            props.filters.status === item.key
+                                ? 'border-[#cfd8ff] bg-[var(--soft)] font-semibold text-[var(--accent)]'
+                                : 'border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--text)]'
+                        "
+                        @click="applyFilters({ status: item.key })"
+                    >
+                        <span>{{ item.label }}</span>
+                    </button>
                 </div>
 
-                <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-6">
-                    <select v-model="company" class="va-input !py-1.5 text-[11px]" @change="applyFilters()">
-                        <option value="">Empresa (todas)</option>
+                <div class="flex flex-wrap items-center gap-2">
+                    <select v-model="company" class="va-input !w-auto !py-1.5 text-[11px]" @change="applyFilters()">
+                        <option value="">Empresa</option>
                         <option value="copart">Copart</option>
                         <option value="millan">Millan</option>
                     </select>
 
-                    <select v-model="cteFilter" class="va-input !py-1.5 text-[11px]" @change="applyFilters()">
-                        <option value="">CT-e autorizado (todos)</option>
-                        <option value="with">Com CT-e autorizado</option>
-                        <option value="without">Sem CT-e autorizado</option>
+                    <select v-model="cteFilter" class="va-input !w-auto !py-1.5 text-[11px]" @change="applyFilters()">
+                        <option value="">CT-e</option>
+                        <option value="with">Com CT-e</option>
+                        <option value="without">Sem CT-e</option>
                     </select>
 
-                    <SearchSelect
-                        v-model="originCity"
-                        :options="originOptions"
-                        placeholder="Origem (todas)"
-                        @update:model-value="applyFilters({ origin_city: $event ? String($event) : '' })"
-                    />
+                    <select v-model.number="perPage" class="va-input !w-auto !py-1.5 text-[11px]" @change="applyFilters()">
+                        <option :value="25">25 / pág</option>
+                        <option :value="50">50 / pág</option>
+                        <option :value="100">100 / pág</option>
+                    </select>
 
-                    <SearchSelect
-                        v-model="destinationCity"
-                        :options="destinationOptions"
-                        placeholder="Destino (todos)"
-                        @update:model-value="applyFilters({ destination_city: $event ? String($event) : '' })"
-                    />
-
-                    <SearchSelect
-                        v-model="towYard"
-                        :options="towYardOptions"
-                        placeholder="Local / Pátio (todos)"
-                        @update:model-value="applyFilters({ tow_yard: $event ? String($event) : '' })"
-                    />
-
-                    <div class="flex items-center gap-1.5">
-                        <select v-model.number="perPage" class="va-input !py-1.5 text-[11px]" @change="applyFilters()">
-                            <option :value="25">25 / pág</option>
-                            <option :value="50">50 / pág</option>
-                            <option :value="100">100 / pág</option>
-                        </select>
-                        <button type="button" class="va-btn va-btn-sm shrink-0" @click="clearFilters">
-                            Limpar
-                        </button>
+                    <div class="flex min-w-[230px] items-center gap-1.5 rounded-[6px] border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1">
+                        <Search class="h-3.5 w-3.5 text-[var(--muted)]" />
+                        <input
+                            v-model="search"
+                            type="text"
+                            placeholder="Buscar placa(s), modelo, cidade..."
+                            class="w-full border-0 bg-transparent text-[11px] outline-none"
+                            @keyup.enter="applyFilters()"
+                        />
                     </div>
+
+                    <button
+                        v-if="activeFilterCount > 0"
+                        type="button"
+                        class="va-btn va-btn-sm"
+                        @click="clearAllFilters"
+                    >
+                        <X class="h-3 w-3" />
+                        <span>Limpar ({{ activeFilterCount }})</span>
+                    </button>
                 </div>
             </div>
 
@@ -614,14 +815,126 @@ const statusChips = computed(() => [
                             <th class="w-9 px-3 py-2.5 text-center">
                                 <input type="checkbox" :checked="allSelected" class="accent-[var(--accent)]" @change="toggleAll" />
                             </th>
-                            <th class="px-2.5 py-2.5 text-left text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">Placa</th>
-                            <th class="px-2.5 py-2.5 text-left text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">Modelo</th>
-                            <th class="px-2.5 py-2.5 text-left text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">Origem</th>
-                            <th class="px-2.5 py-2.5 text-left text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">Destino / Seguradora</th>
-                            <th class="px-2 py-2.5 text-center text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">Coleta</th>
-                            <th class="px-2 py-2.5 text-center text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">Entrega</th>
-                            <th class="px-2.5 py-2.5 text-left text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">Situação</th>
-                            <th class="px-2.5 py-2.5 text-left text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">Local</th>
+                            <th class="px-2.5 py-2.5 text-left text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">
+                                <div class="inline-flex items-center gap-1">
+                                    <span>Placa</span>
+                                    <button
+                                        type="button"
+                                        data-col-filter-trigger
+                                        class="grid h-5 w-5 place-items-center rounded-[4px] transition-colors"
+                                        :class="isColumnActive('vehicle_plate') ? 'bg-[var(--soft)] text-[var(--accent)]' : 'text-[var(--muted)]/60 hover:bg-[var(--bg)] hover:text-[var(--text)]'"
+                                        title="Filtrar cor da placa"
+                                        @click="togglePopover('vehicle_plate', $event)"
+                                    >
+                                        <Filter class="h-3 w-3" />
+                                    </button>
+                                </div>
+                            </th>
+                            <th class="px-2.5 py-2.5 text-left text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">
+                                <div class="inline-flex items-center gap-1">
+                                    <span>Modelo</span>
+                                    <button
+                                        type="button"
+                                        data-col-filter-trigger
+                                        class="grid h-5 w-5 place-items-center rounded-[4px] transition-colors"
+                                        :class="isColumnActive('vehicle_model') ? 'bg-[var(--soft)] text-[var(--accent)]' : 'text-[var(--muted)]/60 hover:bg-[var(--bg)] hover:text-[var(--text)]'"
+                                        title="Filtrar cor do modelo"
+                                        @click="togglePopover('vehicle_model', $event)"
+                                    >
+                                        <Filter class="h-3 w-3" />
+                                    </button>
+                                </div>
+                            </th>
+                            <th class="px-2.5 py-2.5 text-left text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">
+                                <div class="inline-flex items-center gap-1">
+                                    <span>Origem</span>
+                                    <button
+                                        type="button"
+                                        data-col-filter-trigger
+                                        class="grid h-5 w-5 place-items-center rounded-[4px] transition-colors"
+                                        :class="isColumnActive('origin_city') ? 'bg-[var(--soft)] text-[var(--accent)]' : 'text-[var(--muted)]/60 hover:bg-[var(--bg)] hover:text-[var(--text)]'"
+                                        title="Filtrar cidades e cor de origem"
+                                        @click="togglePopover('origin_city', $event)"
+                                    >
+                                        <Filter class="h-3 w-3" />
+                                    </button>
+                                </div>
+                            </th>
+                            <th class="px-2.5 py-2.5 text-left text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">
+                                <div class="inline-flex items-center gap-1">
+                                    <span>Destino</span>
+                                    <button
+                                        type="button"
+                                        data-col-filter-trigger
+                                        class="grid h-5 w-5 place-items-center rounded-[4px] transition-colors"
+                                        :class="isColumnActive('destination_city') ? 'bg-[var(--soft)] text-[var(--accent)]' : 'text-[var(--muted)]/60 hover:bg-[var(--bg)] hover:text-[var(--text)]'"
+                                        title="Filtrar cidades e cor de destino"
+                                        @click="togglePopover('destination_city', $event)"
+                                    >
+                                        <Filter class="h-3 w-3" />
+                                    </button>
+                                </div>
+                            </th>
+                            <th class="px-2 py-2.5 text-center text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">
+                                <div class="inline-flex items-center gap-1">
+                                    <span>Coleta</span>
+                                    <button
+                                        type="button"
+                                        data-col-filter-trigger
+                                        class="grid h-5 w-5 place-items-center rounded-[4px] transition-colors"
+                                        :class="isColumnActive('deadline_withdraw') ? 'bg-[var(--soft)] text-[var(--accent)]' : 'text-[var(--muted)]/60 hover:bg-[var(--bg)] hover:text-[var(--text)]'"
+                                        title="Filtrar datas e cor da coleta"
+                                        @click="togglePopover('deadline_withdraw', $event)"
+                                    >
+                                        <Filter class="h-3 w-3" />
+                                    </button>
+                                </div>
+                            </th>
+                            <th class="px-2 py-2.5 text-center text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">
+                                <div class="inline-flex items-center gap-1">
+                                    <span>Entrega</span>
+                                    <button
+                                        type="button"
+                                        data-col-filter-trigger
+                                        class="grid h-5 w-5 place-items-center rounded-[4px] transition-colors"
+                                        :class="isColumnActive('deadline_delivery') ? 'bg-[var(--soft)] text-[var(--accent)]' : 'text-[var(--muted)]/60 hover:bg-[var(--bg)] hover:text-[var(--text)]'"
+                                        title="Filtrar datas e cor da entrega"
+                                        @click="togglePopover('deadline_delivery', $event)"
+                                    >
+                                        <Filter class="h-3 w-3" />
+                                    </button>
+                                </div>
+                            </th>
+                            <th class="px-2.5 py-2.5 text-left text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">
+                                <div class="inline-flex items-center gap-1">
+                                    <span>Situação</span>
+                                    <button
+                                        type="button"
+                                        data-col-filter-trigger
+                                        class="grid h-5 w-5 place-items-center rounded-[4px] transition-colors"
+                                        :class="isColumnActive('status') ? 'bg-[var(--soft)] text-[var(--accent)]' : 'text-[var(--muted)]/60 hover:bg-[var(--bg)] hover:text-[var(--text)]'"
+                                        title="Filtrar situação"
+                                        @click="togglePopover('status', $event)"
+                                    >
+                                        <Filter class="h-3 w-3" />
+                                    </button>
+                                </div>
+                            </th>
+                            <th class="px-2.5 py-2.5 text-left text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">
+                                <div class="inline-flex items-center gap-1">
+                                    <span>Local</span>
+                                    <button
+                                        type="button"
+                                        data-col-filter-trigger
+                                        class="grid h-5 w-5 place-items-center rounded-[4px] transition-colors"
+                                        :class="isColumnActive('tow_yard') ? 'bg-[var(--soft)] text-[var(--accent)]' : 'text-[var(--muted)]/60 hover:bg-[var(--bg)] hover:text-[var(--text)]'"
+                                        title="Filtrar local / pátio"
+                                        @click="togglePopover('tow_yard', $event)"
+                                    >
+                                        <Filter class="h-3 w-3" />
+                                    </button>
+                                </div>
+                            </th>
                             <th class="px-2.5 py-2.5 text-left text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">Condição</th>
                             <th class="px-2.5 py-2.5 text-right text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">Valor</th>
                             <th class="px-3 py-2.5 text-right text-[9px] font-semibold tracking-[0.05em] text-[var(--muted)] uppercase">Ações</th>
@@ -794,6 +1107,207 @@ const statusChips = computed(() => [
 
             <PaginationBar :meta="props.registers" item-label="registros" />
         </div>
+
+        <!-- Column Header Filter Popover (Teleported to avoid table overflow clipping) -->
+        <Teleport to="body">
+            <div
+                v-if="openPopover"
+                ref="popoverRef"
+                class="fixed z-[90] w-[272px] rounded-[10px] border border-[var(--line)] bg-[var(--surface)] p-3 shadow-[0_14px_38px_#0002]"
+                :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px` }"
+            >
+                <div class="mb-2 flex items-center justify-between gap-2 border-b border-[var(--line)] pb-1.5">
+                    <span class="text-[10px] font-bold tracking-[0.06em] text-[var(--muted)] uppercase">
+                        {{
+                            openPopover === 'vehicle_plate'
+                                ? 'Filtrar Placa'
+                                : openPopover === 'vehicle_model'
+                                  ? 'Filtrar Modelo'
+                                  : openPopover === 'origin_city'
+                                    ? 'Filtrar Origem'
+                                    : openPopover === 'destination_city'
+                                      ? 'Filtrar Destino'
+                                      : openPopover === 'deadline_withdraw'
+                                        ? 'Filtrar Coleta'
+                                        : openPopover === 'deadline_delivery'
+                                          ? 'Filtrar Entrega'
+                                          : openPopover === 'status'
+                                            ? 'Filtrar Situação'
+                                            : 'Filtrar Local / Pátio'
+                        }}
+                    </span>
+                    <button
+                        v-if="isColumnActive(openPopover)"
+                        type="button"
+                        class="text-[10px] font-semibold text-[var(--accent)] hover:underline"
+                        @click="clearColumn(openPopover)"
+                    >
+                        Limpar
+                    </button>
+                </div>
+
+                <!-- Color filter section (for all 6 colorable columns) -->
+                <template
+                    v-if="
+                        openPopover === 'vehicle_plate' ||
+                        openPopover === 'vehicle_model' ||
+                        openPopover === 'origin_city' ||
+                        openPopover === 'destination_city' ||
+                        openPopover === 'deadline_withdraw' ||
+                        openPopover === 'deadline_delivery'
+                    "
+                >
+                    <div class="mb-1 text-[10px] font-semibold text-[var(--muted)]">Destaque por cor</div>
+                    <div class="flex flex-col gap-1">
+                        <button
+                            type="button"
+                            class="flex items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[11px] transition-colors"
+                            :class="
+                                props.filters[`${openPopover}_color` as ColorAttr] === ''
+                                    ? 'bg-[var(--soft)] font-semibold text-[var(--accent)]'
+                                    : 'text-[var(--text)] hover:bg-[var(--bg)]'
+                            "
+                            @click="applyFilters({ [`${openPopover}_color`]: '' }, openPopover === 'vehicle_plate' || openPopover === 'vehicle_model')"
+                        >
+                            <span class="h-2.5 w-2.5 rounded-full border border-[var(--line)] bg-white" />
+                            <span>Todas as cores</span>
+                        </button>
+                        <button
+                            v-for="opt in props.color_filter_choices[`${openPopover}_color` as ColorAttr]"
+                            :key="opt.value"
+                            type="button"
+                            class="flex items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[11px] transition-colors"
+                            :class="
+                                props.filters[`${openPopover}_color` as ColorAttr] === opt.value
+                                    ? 'bg-[var(--soft)] font-semibold text-[var(--accent)]'
+                                    : 'text-[var(--text)] hover:bg-[var(--bg)]'
+                            "
+                            @click="applyFilters({ [`${openPopover}_color`]: opt.value }, openPopover === 'vehicle_plate' || openPopover === 'vehicle_model')"
+                        >
+                            <span class="h-2.5 w-2.5 shrink-0 rounded-full" :class="colorDotClass(opt.value)" />
+                            <span class="truncate">{{ opt.label }}</span>
+                        </button>
+                    </div>
+                </template>
+
+                <!-- Origin / Destination cities multi-select -->
+                <template v-if="openPopover === 'origin_city' || openPopover === 'destination_city'">
+                    <div class="mt-2.5 border-t border-[var(--line)] pt-2.5">
+                        <div class="mb-1.5 text-[10px] font-semibold text-[var(--muted)]">
+                            Cidades ({{ openPopover === 'origin_city' ? props.filters.origin_cities.length : props.filters.destination_cities.length }} selecionada(s))
+                        </div>
+                        <input
+                            v-model="popoverSearch"
+                            type="text"
+                            placeholder="Pesquisar cidade..."
+                            class="va-input mb-2 !py-1 text-[11px]"
+                        />
+                        <div class="max-h-[180px] overflow-y-auto pr-1">
+                            <label
+                                v-for="city in openPopover === 'origin_city' ? filteredOriginCities : filteredDestinationCities"
+                                :key="city"
+                                class="flex cursor-pointer items-center gap-2 rounded-[5px] px-1.5 py-1 text-[11px] hover:bg-[var(--bg)]"
+                            >
+                                <input
+                                    type="checkbox"
+                                    :checked="(openPopover === 'origin_city' ? props.filters.origin_cities : props.filters.destination_cities).includes(city)"
+                                    class="accent-[var(--accent)]"
+                                    @change="toggleCityFilter(openPopover === 'origin_city' ? 'origin_cities' : 'destination_cities', city)"
+                                />
+                                <span class="truncate">{{ city }}</span>
+                            </label>
+                            <div
+                                v-if="(openPopover === 'origin_city' ? filteredOriginCities : filteredDestinationCities).length === 0"
+                                class="py-2 text-center text-[10px] text-[var(--muted)]"
+                            >
+                                Nenhuma cidade encontrada.
+                            </div>
+                        </div>
+                    </div>
+                </template>
+
+                <!-- Date range for Coleta / Entrega -->
+                <template v-if="openPopover === 'deadline_withdraw' || openPopover === 'deadline_delivery'">
+                    <div class="mt-2.5 border-t border-[var(--line)] pt-2.5">
+                        <div class="mb-1.5 text-[10px] font-semibold text-[var(--muted)]">Intervalo de datas</div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div class="flex flex-col gap-0.5">
+                                <label class="text-[10px] text-[var(--muted)]">De</label>
+                                <input v-model="dateDraft.from" type="date" class="va-input !px-1.5 !py-1 text-[10px]" />
+                            </div>
+                            <div class="flex flex-col gap-0.5">
+                                <label class="text-[10px] text-[var(--muted)]">Até</label>
+                                <input v-model="dateDraft.until" type="date" class="va-input !px-1.5 !py-1 text-[10px]" />
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            class="va-btn va-btn-primary va-btn-sm mt-2 w-full justify-center"
+                            @click="applyDateRange(openPopover)"
+                        >
+                            Aplicar datas
+                        </button>
+                    </div>
+                </template>
+
+                <!-- Status list -->
+                <template v-if="openPopover === 'status'">
+                    <div class="flex max-h-[240px] flex-col gap-0.5 overflow-y-auto">
+                        <button
+                            type="button"
+                            class="rounded-[6px] px-2 py-1.5 text-left text-[11px]"
+                            :class="props.filters.status === '' ? 'bg-[var(--soft)] font-semibold text-[var(--accent)]' : 'hover:bg-[var(--bg)]'"
+                            @click="applyFilters({ status: '' }, true)"
+                        >
+                            Todas as situações
+                        </button>
+                        <button
+                            v-for="opt in props.status_options"
+                            :key="opt.value"
+                            type="button"
+                            class="rounded-[6px] px-2 py-1.5 text-left text-[11px]"
+                            :class="props.filters.status === opt.value ? 'bg-[var(--soft)] font-semibold text-[var(--accent)]' : 'hover:bg-[var(--bg)]'"
+                            @click="applyFilters({ status: opt.value }, true)"
+                        >
+                            {{ opt.label }}
+                        </button>
+                    </div>
+                </template>
+
+                <!-- Tow yard searchable list -->
+                <template v-if="openPopover === 'tow_yard'">
+                    <input
+                        v-model="popoverSearch"
+                        type="text"
+                        placeholder="Pesquisar local / pátio..."
+                        class="va-input mb-2 !py-1 text-[11px]"
+                    />
+                    <div class="flex max-h-[210px] flex-col gap-0.5 overflow-y-auto">
+                        <button
+                            type="button"
+                            class="rounded-[6px] px-2 py-1.5 text-left text-[11px]"
+                            :class="props.filters.tow_yard === '' ? 'bg-[var(--soft)] font-semibold text-[var(--accent)]' : 'hover:bg-[var(--bg)]'"
+                            @click="applyFilters({ tow_yard: '' }, true)"
+                        >
+                            Todos os locais
+                        </button>
+                        <button
+                            v-for="yard in filteredTowYards"
+                            :key="yard"
+                            type="button"
+                            class="truncate rounded-[6px] px-2 py-1.5 text-left text-[11px]"
+                            :class="props.filters.tow_yard === yard ? 'bg-[var(--soft)] font-semibold text-[var(--accent)]' : 'hover:bg-[var(--bg)]'"
+                            @click="applyFilters({ tow_yard: yard }, true)"
+                        >
+                            {{ yard }}
+                        </button>
+                        <div v-if="filteredTowYards.length === 0" class="py-2 text-center text-[10px] text-[var(--muted)]">
+                            Nenhum local encontrado.
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </Teleport>
 
         <!-- Floating Bulk Action Bar -->
         <div

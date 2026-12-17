@@ -35,27 +35,57 @@ use Throwable;
 
 class RegisterController extends Controller
 {
+    /** @var array<int, string> */
+    private const OPERATIONAL_FILTER_STATUSES = [
+        RegisterStatusEnum::COLLECTED->value,
+        RegisterStatusEnum::PENDING->value,
+        RegisterStatusEnum::AVAILABLE->value,
+        RegisterStatusEnum::PENDING_DAILY_RATES->value,
+    ];
+
     public function index(Request $request): Response
     {
         $status = (string) $request->query('status', '');
         $company = (string) $request->query('company', '');
         $cteFilter = (string) $request->query('cte_autorizado', '');
-        $originCity = (string) $request->query('origin_city', '');
-        $destinationCity = (string) $request->query('destination_city', '');
-        $towYard = (string) $request->query('tow_yard', '');
+        $towYard = trim((string) $request->query('tow_yard', ''));
         $search = trim((string) $request->query('search', ''));
         $perPage = in_array((int) $request->query('per_page', 25), [25, 50, 100], true)
             ? (int) $request->query('per_page', 25)
             : 25;
 
+        $originCities = array_values(array_filter(
+            is_array($request->query('origin_cities')) ? $request->query('origin_cities') : [],
+            static fn (mixed $v): bool => is_string($v) && trim($v) !== '',
+        ));
+        if ($originCities === [] && filled($request->query('origin_city'))) {
+            $originCities = [(string) $request->query('origin_city')];
+        }
+
+        $destinationCities = array_values(array_filter(
+            is_array($request->query('destination_cities')) ? $request->query('destination_cities') : [],
+            static fn (mixed $v): bool => is_string($v) && trim($v) !== '',
+        ));
+        if ($destinationCities === [] && filled($request->query('destination_city'))) {
+            $destinationCities = [(string) $request->query('destination_city')];
+        }
+
+        $colorFilters = [];
+        foreach (RegisterResource::SPREADSHEET_COLUMN_COLOR_ATTRIBUTES as $column => $attribute) {
+            $raw = (string) $request->query($attribute, '');
+            $allowed = RegisterResource::spreadsheetColumnColorOptions($column);
+            $colorFilters[$attribute] = array_key_exists($raw, $allowed) ? $raw : '';
+        }
+
+        $deadlineWithdrawFrom = $this->validDateFilter($request->query('deadline_withdraw_from'));
+        $deadlineWithdrawUntil = $this->validDateFilter($request->query('deadline_withdraw_until'));
+        $deadlineDeliveryFrom = $this->validDateFilter($request->query('deadline_delivery_from'));
+        $deadlineDeliveryUntil = $this->validDateFilter($request->query('deadline_delivery_until'));
+
         $query = Register::query()
             ->withExists('unresolvedRemovalImports')
             ->with('unresolvedRemovalImports:id,register_id,status,alerts,failure_reason')
             ->with('latestAuthorizedCteDocument');
-
-        if ($status !== '' && RegisterStatusEnum::tryFrom($status) !== null) {
-            $query->where('status', $status);
-        }
 
         if (in_array($company, ['copart', 'millan'], true)) {
             $query->where('company', $company);
@@ -67,16 +97,101 @@ class RegisterController extends Controller
             $query->whereDoesntHave('cteDocuments', fn (Builder $q): Builder => $q->where('status', CteDocumentStatusEnum::AUTHORIZED));
         }
 
-        if ($originCity !== '') {
-            $query->where('origin_city', $originCity);
+        $deadlineAlertDate = today('America/Sao_Paulo')->toDateString();
+        $hasActiveOperationalColorFilter = false;
+        $hasActiveCargoFormationColorFilter = false;
+
+        foreach (RegisterResource::SPREADSHEET_COLUMN_COLOR_ATTRIBUTES as $column => $attribute) {
+            $color = $colorFilters[$attribute];
+
+            if ($color === '') {
+                continue;
+            }
+
+            if ($color === 'red' && in_array($attribute, ['vehicle_model_color', 'origin_city_color'], true)) {
+                $hasActiveCargoFormationColorFilter = true;
+            } else {
+                $hasActiveOperationalColorFilter = true;
+            }
+
+            $deadlineAttribute = RegisterResource::SPREADSHEET_DEADLINE_COLOR_ATTRIBUTES[$attribute] ?? null;
+
+            if ($color === 'automatic') {
+                $query->where(function (Builder $q) use ($attribute, $deadlineAttribute, $deadlineAlertDate): void {
+                    if ($deadlineAttribute === null) {
+                        $q->whereNull($attribute)->orWhere($attribute, 'black');
+
+                        return;
+                    }
+
+                    $q->where($attribute, 'black')
+                        ->orWhere(function (Builder $nested) use ($attribute, $deadlineAttribute, $deadlineAlertDate): void {
+                            $nested->whereNull($attribute)
+                                ->where(function (Builder $inner) use ($deadlineAttribute, $deadlineAlertDate): void {
+                                    $inner->whereNull($deadlineAttribute)
+                                        ->orWhereDate($deadlineAttribute, '>', $deadlineAlertDate)
+                                        ->orWhereNotIn('status', RegisterResource::SPREADSHEET_DEADLINE_ALERT_STATUSES);
+                                });
+                        });
+                });
+
+                continue;
+            }
+
+            if ($deadlineAttribute !== null && $color === 'red') {
+                $query->where(function (Builder $q) use ($attribute, $deadlineAttribute, $deadlineAlertDate): void {
+                    $q->where($attribute, 'red')
+                        ->orWhere(function (Builder $nested) use ($attribute, $deadlineAttribute, $deadlineAlertDate): void {
+                            $nested->whereNull($attribute)
+                                ->whereDate($deadlineAttribute, '<=', $deadlineAlertDate)
+                                ->whereIn('status', RegisterResource::SPREADSHEET_DEADLINE_ALERT_STATUSES);
+                        });
+                });
+
+                continue;
+            }
+
+            $query->where($attribute, $color);
         }
 
-        if ($destinationCity !== '') {
-            $query->where('destination_city', $destinationCity);
+        $hasActiveCityFilter = false;
+
+        if ($originCities !== []) {
+            $query->whereIn('origin_city', $originCities);
+            $hasActiveCityFilter = true;
+        }
+
+        if ($destinationCities !== []) {
+            $query->whereIn('destination_city', $destinationCities);
+            $hasActiveCityFilter = true;
+        }
+
+        if ($status !== '' && RegisterStatusEnum::tryFrom($status) !== null) {
+            $query->where('status', $status);
+        } elseif ($hasActiveOperationalColorFilter || $hasActiveCityFilter) {
+            $query->whereIn('status', self::OPERATIONAL_FILTER_STATUSES);
+        } elseif ($hasActiveCargoFormationColorFilter) {
+            $query->whereIn('status', [
+                ...self::OPERATIONAL_FILTER_STATUSES,
+                RegisterStatusEnum::ANALYSIS->value,
+            ]);
         }
 
         if ($towYard !== '') {
             $query->where('tow_yard', $towYard);
+        }
+
+        if ($deadlineWithdrawFrom !== null) {
+            $query->whereDate('deadline_withdraw', '>=', $deadlineWithdrawFrom);
+        }
+        if ($deadlineWithdrawUntil !== null) {
+            $query->whereDate('deadline_withdraw', '<=', $deadlineWithdrawUntil);
+        }
+        if ($deadlineDeliveryFrom !== null) {
+            $query->whereDate('deadline_delivery', '>=', $deadlineDeliveryFrom);
+        }
+        if ($deadlineDeliveryUntil !== null) {
+            $query->whereDate('deadline_delivery', '<=', $deadlineDeliveryUntil);
         }
 
         if ($search !== '') {
@@ -119,15 +234,28 @@ class RegisterController extends Controller
             fn (Register $record): array => $this->presentRow($record),
         );
 
+        $colorFilterChoices = [];
+        foreach (RegisterResource::SPREADSHEET_COLUMN_COLOR_ATTRIBUTES as $column => $attribute) {
+            $colorFilterChoices[$attribute] = collect(RegisterResource::spreadsheetColumnColorOptions($column))
+                ->map(static fn (string $label, string $value): array => ['value' => $value, 'label' => $label])
+                ->values()
+                ->all();
+        }
+
         return Inertia::render('Operations/Registers/Index', [
             'registers' => $registers,
             'filters' => [
                 'status' => $status,
                 'company' => $company,
                 'cte_autorizado' => $cteFilter,
-                'origin_city' => $originCity,
-                'destination_city' => $destinationCity,
+                'origin_cities' => $originCities,
+                'destination_cities' => $destinationCities,
                 'tow_yard' => $towYard,
+                'deadline_withdraw_from' => $deadlineWithdrawFrom ?? '',
+                'deadline_withdraw_until' => $deadlineWithdrawUntil ?? '',
+                'deadline_delivery_from' => $deadlineDeliveryFrom ?? '',
+                'deadline_delivery_until' => $deadlineDeliveryUntil ?? '',
+                ...$colorFilters,
                 'search' => $search,
                 'per_page' => $perPage,
             ],
@@ -149,6 +277,7 @@ class RegisterController extends Controller
             'origin_cities' => RegisterResource::spreadsheetOriginCityFilterOptions(),
             'destination_cities' => RegisterResource::spreadsheetDestinationCityFilterOptions(),
             'tow_yards' => RegisterResource::spreadsheetTowYardFilterOptions(),
+            'color_filter_choices' => $colorFilterChoices,
             'color_choices' => [
                 'vehicle_plate_color' => [
                     ['value' => 'automatic', 'label' => 'Automático — sem marcação'],
@@ -708,6 +837,15 @@ class RegisterController extends Controller
         }
 
         return count($plates) >= 2 ? array_values(array_unique($plates)) : null;
+    }
+
+    private function validDateFilter(mixed $value): ?string
+    {
+        if (! is_string($value) || preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $matches) !== 1) {
+            return null;
+        }
+
+        return checkdate((int) $matches[2], (int) $matches[3], (int) $matches[1]) ? $value : null;
     }
 
     /**
