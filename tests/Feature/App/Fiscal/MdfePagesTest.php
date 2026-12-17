@@ -15,10 +15,10 @@ class MdfePagesTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_guest_is_redirected_to_filament_admin_login(): void
+    public function test_guest_is_redirected_to_app_login(): void
     {
         $this->get(route('app.home'))
-            ->assertRedirect(route('filament.admin.auth.login'));
+            ->assertRedirect(route('app.login'));
     }
 
     public function test_authenticated_user_can_view_mdfe_index_create_and_show(): void

@@ -11,6 +11,7 @@ export interface SharedProps {
             id: number;
             name: string;
             email: string;
+            can_access_system?: boolean;
         } | null;
     };
     flash: {
@@ -24,6 +25,14 @@ export interface SharedProps {
         environment_label: string;
         app_name: string;
     };
+    alerts: {
+        inbox_pending: number;
+        inbox_alert: number;
+        open_ciots: number;
+        oldest_open_ciot: { number: string; date: string | null } | null;
+        open_mdfes: number;
+        certificate: { value: string; footnote: string; tone: PillTone };
+    } | null;
 }
 
 export interface Paginated<T> {

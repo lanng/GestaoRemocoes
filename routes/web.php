@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\App\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\App\Catalog\CompanyController;
 use App\Http\Controllers\App\Catalog\DriverController;
 use App\Http\Controllers\App\Catalog\VehicleController;
@@ -11,11 +12,18 @@ use App\Http\Controllers\App\Fiscal\CteController;
 use App\Http\Controllers\App\Fiscal\FiscalUtilityController;
 use App\Http\Controllers\App\Fiscal\MdfeController;
 use App\Http\Controllers\App\Operations\RegisterController;
+use App\Http\Controllers\App\System\ActivityLogController;
+use App\Http\Controllers\App\System\MicrosoftGraphSettingsController;
 use App\Http\Controllers\MicrosoftGraphAuthorizationController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
     return redirect('/admin');
+});
+
+Route::middleware('guest')->prefix('app')->name('app.')->group(function (): void {
+    Route::get('/login', [AuthenticatedSessionController::class, 'create'])->name('login');
+    Route::post('/login', [AuthenticatedSessionController::class, 'store'])->name('login.store');
 });
 
 Route::middleware('auth')->group(function (): void {
@@ -148,5 +156,13 @@ Route::middleware('auth')->group(function (): void {
             Route::post('/integracoes/{integrationInboxItem}/rejeitar-remocao', [IntegrationInboxController::class, 'rejectRemoval'])->name('integration-inbox.reject-removal');
             Route::post('/integracoes/{integrationInboxItem}/reconhecer', [IntegrationInboxController::class, 'acknowledgeRemoval'])->name('integration-inbox.acknowledge-removal');
         });
+
+        Route::prefix('sistema')->name('system.')->group(function (): void {
+            Route::get('/auditoria', [ActivityLogController::class, 'index'])->name('activity-logs.index');
+            Route::get('/auditoria/{activity}', [ActivityLogController::class, 'show'])->name('activity-logs.show');
+            Route::get('/outlook', [MicrosoftGraphSettingsController::class, 'index'])->name('microsoft-graph.index');
+        });
+
+        Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
     });
 });
