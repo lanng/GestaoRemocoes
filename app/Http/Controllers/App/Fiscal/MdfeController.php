@@ -123,29 +123,138 @@ class MdfeController extends Controller
     {
         $batchId = $request->integer('batch') ?: null;
 
+        return Inertia::render('Fiscal/Mdfe/Form', $this->buildFormProps($preparer, $batchId));
+    }
+
+    public function edit(
+        MdfeDocument $mdfeDocument,
+        PrepareMdfeDocument $preparer,
+        EditRejectedMdfeDocument $editor,
+    ): Response|RedirectResponse {
+        if (! $editor->canEdit($mdfeDocument)) {
+            return redirect()
+                ->route('app.fiscal.mdfe.show', $mdfeDocument)
+                ->with('error', 'Apenas MDF-es com rejeição confirmada pela SEFAZ podem ser editados mantendo o mesmo número.');
+        }
+
+        $mdfeDocument->load(['cteDocuments', 'ciot']);
+        $formData = $editor->formData($mdfeDocument);
+        $props = $this->buildFormProps($preparer, $mdfeDocument->cte_emission_batch_id, $mdfeDocument);
+        $props['editing'] = [
+            'id' => $mdfeDocument->id,
+            'mdfe_number' => $mdfeDocument->mdfe_number,
+            'series' => $mdfeDocument->series,
+            'error_code' => $mdfeDocument->error_code ?? $mdfeDocument->fiscal_status_code,
+            'error_message' => $mdfeDocument->error_message ?? $mdfeDocument->fiscal_status_message,
+            'form' => $formData,
+        ];
+
+        return Inertia::render('Fiscal/Mdfe/Form', $props);
+    }
+
+    public function update(
+        Request $request,
+        MdfeDocument $mdfeDocument,
+        EditRejectedMdfeDocument $editor,
+    ): RedirectResponse {
+        if (! $editor->canEdit($mdfeDocument)) {
+            return redirect()
+                ->route('app.fiscal.mdfe.show', $mdfeDocument)
+                ->with('error', 'Este MDF-e não pode mais ser editado.');
+        }
+
+        $payload = $request->all();
+
+        if (($payload['ciot_mode'] ?? null) === 'new' && is_array($payload['new_ciot'] ?? null)) {
+            $payload['new_ciot']['line'] = $payload['line'] ?? CiotLineEnum::VehicleRemoval->value;
+            $payload['new_ciot']['distance_km'] = PtbrNumeric::normalize($payload['new_ciot']['distance_km'] ?? null) ?? '0';
+            $payload['new_ciot']['freight_value'] = PtbrNumeric::normalize($payload['new_ciot']['freight_value'] ?? null) ?? '0';
+            $payload['new_ciot']['cargo_weight_kg'] = filled($payload['new_ciot']['cargo_weight_kg'] ?? null)
+                ? PtbrNumeric::normalize($payload['new_ciot']['cargo_weight_kg'])
+                : null;
+        }
+
+        try {
+            if (($payload['ciot_mode'] ?? null) === 'new') {
+                $ciotEmission = $editor->createAndEmitReplacementCiot($mdfeDocument, $payload);
+
+                if (! $ciotEmission->isIssued()) {
+                    return back()->withInput()->with('error', $ciotEmission->message ?? 'Não foi possível emitir o novo CIOT na ANTT.');
+                }
+
+                $payload['ciot_mode'] = 'existing';
+                $payload['ciot_id'] = $ciotEmission->ciot->id;
+            }
+
+            $saved = $editor->save($mdfeDocument, $payload);
+
+            if ($request->boolean('save_and_retry')) {
+                $editor->enqueue($saved);
+
+                return redirect()
+                    ->route('app.fiscal.mdfe.show', $saved)
+                    ->with('success', 'Alterações salvas e MDF-e reenfileirado mantendo mesmo número e série.');
+            }
+
+            return redirect()
+                ->route('app.fiscal.mdfe.show', $saved)
+                ->with('success', 'Alterações do MDF-e salvas. Use "Reenviar MDF-e" para transmitir mantendo mesmo número e série.');
+        } catch (Throwable $exception) {
+            return back()->withInput()->with('error', $exception->getMessage());
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildFormProps(
+        PrepareMdfeDocument $preparer,
+        ?int $batchId,
+        ?MdfeDocument $editingDocument = null,
+    ): array {
         $eligibleCtesByLine = [];
         $eligibleCiotsByLine = [];
 
         foreach (CiotLineEnum::cases() as $line) {
-            $eligibleCtesByLine[$line->value] = $preparer
+            $ctes = $preparer
                 ->eligibleCteDocuments($line, '', $batchId, 50)
                 ->map(static fn (CteDocument $doc): array => [
                     'id' => $doc->id,
                     'label' => $preparer->cteOptionLabel($doc),
-                ])
-                ->values();
+                ]);
 
-            $eligibleCiotsByLine[$line->value] = $preparer
+            if ($editingDocument !== null) {
+                $linkedCtes = $editingDocument->cteDocuments
+                    ->filter(static fn (CteDocument $doc): bool => (string) ($doc->snapshot['line'] ?? CiotLineEnum::VehicleRemoval->value) === $line->value)
+                    ->map(static fn (CteDocument $doc): array => [
+                        'id' => $doc->id,
+                        'label' => $preparer->cteOptionLabel($doc),
+                    ]);
+                $ctes = $linkedCtes->merge($ctes)->unique('id');
+            }
+
+            $eligibleCtesByLine[$line->value] = $ctes->values();
+
+            $ciots = $preparer
                 ->eligibleCiots($line, $batchId)
                 ->map(static fn (Ciot $ciot): array => [
                     'id' => $ciot->id,
                     'label' => $preparer->ciotOptionLabel($ciot),
-                ])
-                ->values();
+                ]);
+
+            if ($editingDocument?->ciot !== null && $editingDocument->ciot->line?->value === $line->value) {
+                $ciots = collect([[
+                    'id' => $editingDocument->ciot->id,
+                    'label' => $preparer->ciotOptionLabel($editingDocument->ciot),
+                ]])->merge($ciots)->unique('id');
+            }
+
+            $eligibleCiotsByLine[$line->value] = $ciots->values();
         }
 
-        return Inertia::render('Fiscal/Mdfe/Form', [
+        return [
             'batch_id' => $batchId,
+            'editing' => null,
             'line_options' => collect(CiotLineEnum::cases())
                 ->map(static fn (CiotLineEnum $l): array => ['value' => $l->value, 'label' => $l->label()])
                 ->values(),
@@ -193,7 +302,7 @@ class MdfeController extends Controller
                 'ind_retorno_vazio' => (bool) config('ciot.defaults.ind_retorno_vazio', true),
                 'composicao_veicular' => (bool) config('ciot.defaults.composicao_veicular', false),
             ],
-        ]);
+        ];
     }
 
     public function prefillNewCiot(Request $request, PrefillCiotFromDocuments $prefiller): JsonResponse

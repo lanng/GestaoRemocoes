@@ -113,4 +113,47 @@ class MdfePagesTest extends TestCase
             ])
             ->assertJsonPath('form.freight_value', '3.536,69');
     }
+
+    public function test_rejected_live_direct_mdfe_can_open_edit_screen_preserving_number(): void
+    {
+        $user = User::factory()->create();
+
+        $rejectedMdfe = MdfeDocument::factory()->create([
+            'status' => CteDocumentStatusEnum::REJECTED,
+            'fiscal_status' => \App\Enums\FiscalDocumentStatusEnum::NOT_AUTHORIZED,
+            'emitter' => 'direct',
+            'execution_mode' => 'live',
+            'protocol' => null,
+            'authorized_at' => null,
+            'issued_at' => null,
+            'xml_path' => null,
+            'fiscal_status_code' => '686',
+            'response_xml' => '<retEnviMDFe><cStat>686</cStat></retEnviMDFe>',
+            'mdfe_number' => '42',
+            'series' => '1',
+            'snapshot' => [
+                'line' => CiotLineEnum::VehicleRemoval->value,
+                'insurance' => ['endorsements' => ['AVERB-001']],
+                'route_ufs' => [],
+            ],
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('app.fiscal.mdfe.edit', $rejectedMdfe))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Fiscal/Mdfe/Form')
+                ->where('editing.id', $rejectedMdfe->id)
+                ->where('editing.mdfe_number', '42')
+            );
+
+        $authorizedMdfe = MdfeDocument::factory()->create([
+            'status' => CteDocumentStatusEnum::AUTHORIZED,
+            'emitter' => 'direct',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('app.fiscal.mdfe.edit', $authorizedMdfe))
+            ->assertRedirect(route('app.fiscal.mdfe.show', $authorizedMdfe));
+    }
 }

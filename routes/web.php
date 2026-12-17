@@ -77,6 +77,8 @@ Route::middleware('auth')->group(function (): void {
             Route::post('/mdfe', [MdfeController::class, 'store'])->name('mdfe.store');
             Route::post('/mdfe/xmls-periodo', [MdfeController::class, 'downloadXmlsByPeriod'])->name('mdfe.download-xmls');
             Route::get('/mdfe/{mdfeDocument}', [MdfeController::class, 'show'])->name('mdfe.show');
+            Route::get('/mdfe/{mdfeDocument}/editar', [MdfeController::class, 'edit'])->name('mdfe.edit');
+            Route::put('/mdfe/{mdfeDocument}', [MdfeController::class, 'update'])->name('mdfe.update');
             Route::post('/mdfe/{mdfeDocument}/encerrar', [MdfeController::class, 'close'])->name('mdfe.close');
             Route::post('/mdfe/{mdfeDocument}/retomar-ciot', [MdfeController::class, 'resumeCiotClosure'])->name('mdfe.resume-ciot');
             Route::post('/mdfe/{mdfeDocument}/cancelar', [MdfeController::class, 'cancel'])->name('mdfe.cancel');

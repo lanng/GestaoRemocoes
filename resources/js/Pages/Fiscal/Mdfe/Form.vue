@@ -11,8 +11,31 @@ import StickySummary from '@/Components/StickySummary.vue';
 import { formatBRL, formatPtbrNumber, parsePtbrNumber } from '@/lib/format';
 import type { AnttCalculationResult, CompanyOption, FleetVehicleOption, MdfeDriverOption } from '@/types/fiscal';
 
+interface EditingMdfe {
+    id: number;
+    mdfe_number: string | null;
+    series: string | null;
+    error_code: string | null;
+    error_message: string | null;
+    form: {
+        line: string | null;
+        cte_document_ids: number[];
+        ciot_mode: 'existing' | 'new';
+        ciot_id: number | null;
+        driver_id: number | null;
+        endorsements: Array<{ number: string }>;
+        route_ufs: string[];
+        general_cargo?: { type?: string; ncm?: string; weight_kg?: string };
+        homologation_fixture?: boolean;
+        fixture_insurer_name?: string | null;
+        fixture_insurer_cnpj?: string | null;
+        fixture_policy_number?: string | null;
+    };
+}
+
 const props = defineProps<{
     batch_id: number | null;
+    editing?: EditingMdfe | null;
     line_options: Array<{ value: string; label: string }>;
     eligible_ctes_by_line: Record<string, Array<{ id: number; label: string }>>;
     eligible_ciots_by_line: Record<string, Array<{ id: number; label: string }>>;
@@ -31,12 +54,14 @@ const props = defineProps<{
     };
 }>();
 
-const isBatchMode = computed(() => props.batch_id !== null);
+const isEditing = computed(() => Boolean(props.editing));
+const isBatchMode = computed(() => props.batch_id !== null && !isEditing.value);
 const step = ref(1);
 const brUfs = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
 
-const initialEligibleCtes = props.eligible_ctes_by_line['vehicle_removal'] ?? [];
-const initialRemovalDrivers = props.drivers.filter((d) => d.line === 'vehicle_removal');
+const initialLine = props.editing?.form.line || 'vehicle_removal';
+const initialEligibleCtes = props.eligible_ctes_by_line[initialLine] ?? [];
+const initialRemovalDrivers = props.drivers.filter((d) => d.line === (initialLine === 'tank_alcohol' ? 'tank_alcohol' : 'vehicle_removal'));
 const defaultRemovalDriver = initialRemovalDrivers.find((d) => d.is_default) ?? initialRemovalDrivers[0] ?? props.drivers[0] ?? null;
 
 const prefillLoading = ref(false);
@@ -48,13 +73,18 @@ const anttResult = ref<AnttCalculationResult | null>(null);
 
 const form = useForm({
     batch_id: props.batch_id,
-    line: 'vehicle_removal',
-    cte_document_ids: props.batch_id ? initialEligibleCtes.map((c) => c.id) : ([] as number[]),
-    ciot_mode: 'existing' as 'existing' | 'new',
-    ciot_id: (props.eligible_ciots_by_line['vehicle_removal'] ?? [])[0]?.id ?? null,
+    save_and_retry: false,
+    line: initialLine,
+    cte_document_ids: props.editing
+        ? [...props.editing.form.cte_document_ids]
+        : props.batch_id
+          ? initialEligibleCtes.map((c) => c.id)
+          : ([] as number[]),
+    ciot_mode: (props.editing?.form.ciot_mode ?? 'existing') as 'existing' | 'new',
+    ciot_id: props.editing ? props.editing.form.ciot_id : ((props.eligible_ciots_by_line[initialLine] ?? [])[0]?.id ?? null),
     new_ciot: {
-        line: 'vehicle_removal',
-        operation_type: 'lotation',
+        line: initialLine,
+        operation_type: initialLine === 'tank_alcohol' ? 'lotation' : 'lotation',
         payer_id: props.companies[0]?.id ?? null,
         delivery_payer_id: props.companies[0]?.id ?? null,
         additional_payers: [] as string[],
@@ -73,17 +103,20 @@ const form = useForm({
         },
     },
     general_cargo: {
-        type: '05',
-        ncm: '',
-        weight_kg: '',
+        type: props.editing?.form.general_cargo?.type || '05',
+        ncm: props.editing?.form.general_cargo?.ncm || '',
+        weight_kg: props.editing?.form.general_cargo?.weight_kg || '',
     },
-    driver_id: defaultRemovalDriver?.id ?? null,
-    route_ufs: [] as string[],
-    endorsements: [{ number: props.default_endorsement || '' }],
-    homologation_fixture: false,
-    fixture_insurer_name: '',
-    fixture_insurer_cnpj: '',
-    fixture_policy_number: '',
+    driver_id: props.editing ? props.editing.form.driver_id : (defaultRemovalDriver?.id ?? null),
+    route_ufs: props.editing ? [...props.editing.form.route_ufs] : ([] as string[]),
+    endorsements:
+        props.editing && props.editing.form.endorsements.length > 0
+            ? props.editing.form.endorsements.map((e) => ({ number: e.number }))
+            : [{ number: props.default_endorsement || '' }],
+    homologation_fixture: Boolean(props.editing?.form.homologation_fixture),
+    fixture_insurer_name: props.editing?.form.fixture_insurer_name || '',
+    fixture_insurer_cnpj: props.editing?.form.fixture_insurer_cnpj || '',
+    fixture_policy_number: props.editing?.form.fixture_policy_number || '',
 });
 
 const eligibleCtes = computed(() => props.eligible_ctes_by_line[form.line] ?? []);
@@ -345,55 +378,83 @@ function toggleUf(uf: string): void {
     }
 }
 
-function submit(): void {
-    form.post('/app/emissoes/mdfe');
+function submit(saveAndRetry = false): void {
+    if (props.editing) {
+        form.save_and_retry = saveAndRetry;
+        form.put(`/app/emissoes/mdfe/${props.editing.id}`);
+    } else {
+        form.post('/app/emissoes/mdfe');
+    }
 }
 </script>
 
 <template>
-    <Head :title="isBatchMode ? `Emitir MDF-e · Lote #${props.batch_id}` : 'Preparar MDF-e'" />
+    <Head
+        :title="
+            props.editing
+                ? `Editar MDF-e ${props.editing.mdfe_number || '#' + props.editing.id}`
+                : isBatchMode
+                  ? `Emitir MDF-e · Lote #${props.batch_id}`
+                  : 'Preparar MDF-e'
+        "
+    />
 
     <AppShell
         active-module="mdfe"
         :breadcrumbs="
-            isBatchMode
+            props.editing
                 ? [
                       { label: 'Emissões' },
-                      { label: 'Lotes de CT-e', href: '/app/emissoes/lotes-cte' },
-                      { label: `Lote #${props.batch_id}`, href: `/app/emissoes/lotes-cte/${props.batch_id}` },
-                      { label: 'Emitir MDF-e' },
-                  ]
-                : [
-                      { label: 'Emissões' },
                       { label: 'MDF-e', href: '/app/emissoes/mdfe' },
-                      { label: 'Preparar MDF-e' },
+                      { label: `MDF-e ${props.editing.mdfe_number || '#' + props.editing.id}`, href: `/app/emissoes/mdfe/${props.editing.id}` },
+                      { label: 'Editar rejeitado' },
                   ]
+                : isBatchMode
+                  ? [
+                        { label: 'Emissões' },
+                        { label: 'Lotes de CT-e', href: '/app/emissoes/lotes-cte' },
+                        { label: `Lote #${props.batch_id}`, href: `/app/emissoes/lotes-cte/${props.batch_id}` },
+                        { label: 'Emitir MDF-e' },
+                    ]
+                  : [
+                        { label: 'Emissões' },
+                        { label: 'MDF-e', href: '/app/emissoes/mdfe' },
+                        { label: 'Preparar MDF-e' },
+                    ]
         "
     >
-        <div class="mb-5 flex flex-wrap items-end justify-between gap-4">
-            <div>
-                <h1 class="m-0 text-[26px] leading-tight font-semibold tracking-[-0.9px]">
-                    {{ isBatchMode ? `Emitir MDF-e · Lote #${props.batch_id}` : 'Preparar MDF-e' }}
-                </h1>
-                <p class="mt-1 mb-0 text-[12px] text-[var(--muted)]">
-                    {{
-                        isBatchMode
-                            ? 'Fluxo simplificado do lote: confirme o CIOT, selecione o motorista e confira a averbação.'
-                            : 'Selecione CT-es autorizados, vincule ou gere o CIOT na hora, escolha motorista e averbações.'
-                    }}
-                </p>
-            </div>
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-4">
+            <h1 class="m-0 text-[24px] leading-tight font-semibold tracking-[-0.7px]">
+                {{
+                    props.editing
+                        ? `Editar MDF-e ${props.editing.mdfe_number || '#' + props.editing.id} (Série ${props.editing.series || '—'})`
+                        : isBatchMode
+                          ? `Emitir MDF-e · Lote #${props.batch_id}`
+                          : 'Preparar MDF-e'
+                }}
+            </h1>
             <Link
-                :href="isBatchMode ? `/app/emissoes/lotes-cte/${props.batch_id}` : '/app/emissoes/mdfe'"
+                :href="
+                    props.editing
+                        ? `/app/emissoes/mdfe/${props.editing.id}`
+                        : isBatchMode
+                          ? `/app/emissoes/lotes-cte/${props.batch_id}`
+                          : '/app/emissoes/mdfe'
+                "
                 class="va-btn no-underline"
             >
-                {{ isBatchMode ? 'Voltar para o lote' : 'Cancelar' }}
+                {{ props.editing ? 'Voltar para o MDF-e' : isBatchMode ? 'Voltar para o lote' : 'Cancelar' }}
             </Link>
+        </div>
+
+        <div v-if="props.editing" class="va-note va-note-bad mb-4">
+            <strong class="block">Rejeição SEFAZ ({{ props.editing.error_code || '—' }}) · mesmo número preservado</strong>
+            {{ props.editing.error_message || 'Corrija os campos abaixo e salve ou reenvie mantendo o mesmo número e série.' }}
         </div>
 
         <!-- ==================== FLUXO SIMPLIFICADO (DENTRO DO LOTE) ==================== -->
         <div v-if="isBatchMode" class="grid grid-cols-1 items-start gap-4.5 lg:grid-cols-[minmax(0,1fr)_295px]">
-            <form class="va-card p-6" @submit.prevent="submit">
+            <form class="va-card p-6" @submit.prevent="submit()">
                 <div class="va-eyebrow">MDF-E DO LOTE #{{ props.batch_id }} · EMISSÃO RÁPIDA</div>
                 <h2 class="mt-1 mb-1 text-[16px] font-semibold">CIOT, motorista e averbação</h2>
                 <p class="mt-0 mb-4 text-[12px] text-[var(--muted)]">
@@ -513,7 +574,7 @@ function submit(): void {
             />
 
             <div class="grid grid-cols-1 items-start gap-4.5 lg:grid-cols-[minmax(0,1fr)_295px]">
-                <form class="va-card p-6" @submit.prevent="submit">
+                <form class="va-card p-6" @submit.prevent="submit()">
                     <template v-if="step === 1">
                         <div class="va-eyebrow">MDF-E · ETAPA 1 DE 3</div>
                         <h2 class="mt-1 mb-1 text-[16px] font-semibold">CT-es autorizados e CIOT da operação</h2>
@@ -925,13 +986,23 @@ function submit(): void {
                     </template>
 
                     <div class="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-4">
-                        <button type="button" class="va-btn" @click="step > 1 ? (step -= 1) : $inertia.visit('/app/emissoes/mdfe')">
+                        <button type="button" class="va-btn" @click="step > 1 ? (step -= 1) : $inertia.visit(props.editing ? `/app/emissoes/mdfe/${props.editing.id}` : '/app/emissoes/mdfe')">
                             {{ step === 1 ? 'Voltar' : 'Anterior' }}
                         </button>
                         <button v-if="step < 3" type="button" class="va-btn va-btn-primary" @click="step += 1">Continuar</button>
-                        <button v-else type="submit" class="va-btn va-btn-primary" :disabled="form.processing">
-                            {{ form.ciot_mode === 'new' ? 'Emitir CIOT e preparar MDF-e' : 'Preparar e enfileirar MDF-e' }}
-                        </button>
+                        <div v-else class="flex flex-wrap items-center gap-2">
+                            <template v-if="props.editing">
+                                <button type="button" class="va-btn" :disabled="form.processing" @click="submit(false)">
+                                    Salvar alterações
+                                </button>
+                                <button type="button" class="va-btn va-btn-primary" :disabled="form.processing" @click="submit(true)">
+                                    Salvar e reenviar (mesmo número)
+                                </button>
+                            </template>
+                            <button v-else type="submit" class="va-btn va-btn-primary" :disabled="form.processing">
+                                {{ form.ciot_mode === 'new' ? 'Emitir CIOT e preparar MDF-e' : 'Preparar e enfileirar MDF-e' }}
+                            </button>
+                        </div>
                     </div>
                 </form>
 

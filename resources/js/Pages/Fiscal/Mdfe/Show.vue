@@ -122,6 +122,9 @@ function runDelete(): void {
                 <button v-if="props.document.can.cancel" type="button" class="va-btn va-btn-danger" @click="showCancelModal = true">
                     Cancelar MDF-e
                 </button>
+                <Link v-if="props.document.can.retry" :href="`/app/emissoes/mdfe/${props.document.id}/editar`" class="va-btn no-underline">
+                    Editar MDF-e
+                </Link>
                 <button v-if="props.document.can.retry" type="button" class="va-btn va-btn-primary" @click="showRetryModal = true">
                     Reenviar MDF-e
                 </button>
