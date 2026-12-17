@@ -3,6 +3,8 @@
 use App\Http\Controllers\App\Catalog\CompanyController;
 use App\Http\Controllers\App\Catalog\DriverController;
 use App\Http\Controllers\App\Catalog\VehicleController;
+use App\Http\Controllers\App\Financial\IntegrationInboxController;
+use App\Http\Controllers\App\Financial\PaymentBatchController;
 use App\Http\Controllers\App\Fiscal\CiotController;
 use App\Http\Controllers\App\Fiscal\CteBatchController;
 use App\Http\Controllers\App\Fiscal\CteController;
@@ -127,6 +129,24 @@ Route::middleware('auth')->group(function (): void {
             Route::patch('/registros/{register}/cor', [RegisterController::class, 'updateCellColor'])->name('registers.color');
             Route::post('/registros/{register}/situacao', [RegisterController::class, 'updateStatus'])->name('registers.status');
             Route::post('/registros/{register}/ciencia-integracao', [RegisterController::class, 'acknowledgeIntegration'])->name('registers.ack-integration');
+        });
+
+        Route::prefix('financeiro')->name('financial.')->group(function (): void {
+            Route::get('/pagamentos', [PaymentBatchController::class, 'index'])->name('payment-batches.index');
+            Route::post('/pagamentos/gerar-pendentes', [PaymentBatchController::class, 'generatePending'])->name('payment-batches.generate');
+            Route::get('/pagamentos/{paymentBatch}', [PaymentBatchController::class, 'show'])->name('payment-batches.show');
+            Route::post('/pagamentos/{paymentBatch}/confirmar', [PaymentBatchController::class, 'confirm'])->name('payment-batches.confirm');
+            Route::delete('/pagamentos/{paymentBatch}/itens/{item}', [PaymentBatchController::class, 'removeItem'])->name('payment-batches.remove-item');
+
+            Route::get('/integracoes', [IntegrationInboxController::class, 'index'])->name('integration-inbox.index');
+            Route::get('/integracoes/{integrationInboxItem}', [IntegrationInboxController::class, 'show'])->name('integration-inbox.show');
+            Route::post('/integracoes/{integrationInboxItem}/conciliar-checklist', [IntegrationInboxController::class, 'conciliateChecklist'])->name('integration-inbox.conciliate');
+            Route::post('/integracoes/{integrationInboxItem}/revisar-cte', [IntegrationInboxController::class, 'reviewCteError'])->name('integration-inbox.review-cte');
+            Route::post('/integracoes/{integrationInboxItem}/importar-remocao', [IntegrationInboxController::class, 'completeRemoval'])->name('integration-inbox.complete-removal');
+            Route::post('/integracoes/{integrationInboxItem}/aceitar-remocao', [IntegrationInboxController::class, 'acceptRemoval'])->name('integration-inbox.accept-removal');
+            Route::post('/integracoes/{integrationInboxItem}/tentar-novamente', [IntegrationInboxController::class, 'retryRemoval'])->name('integration-inbox.retry-removal');
+            Route::post('/integracoes/{integrationInboxItem}/rejeitar-remocao', [IntegrationInboxController::class, 'rejectRemoval'])->name('integration-inbox.reject-removal');
+            Route::post('/integracoes/{integrationInboxItem}/reconhecer', [IntegrationInboxController::class, 'acknowledgeRemoval'])->name('integration-inbox.acknowledge-removal');
         });
     });
 });

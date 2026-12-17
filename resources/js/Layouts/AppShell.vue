@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import {
+    Banknote,
     Box,
     Building2,
     Calculator,
@@ -9,6 +10,7 @@ import {
     ClipboardList,
     ExternalLink,
     FileText,
+    Inbox,
     Layers,
     Menu,
     PanelLeftClose,
@@ -24,7 +26,17 @@ import { initials } from '@/lib/format';
 import type { BreadcrumbItem, SharedProps } from '@/types/fiscal';
 
 const props = defineProps<{
-    activeModule: 'registers' | 'cte-batches' | 'cte' | 'mdfe' | 'ciot' | 'companies' | 'vehicles' | 'drivers';
+    activeModule:
+        | 'registers'
+        | 'cte-batches'
+        | 'cte'
+        | 'mdfe'
+        | 'ciot'
+        | 'payment-batches'
+        | 'integration-inbox'
+        | 'companies'
+        | 'vehicles'
+        | 'drivers';
     breadcrumbs: BreadcrumbItem[];
 }>();
 
@@ -120,6 +132,11 @@ const navItems = [
     { key: 'cte', label: 'CT-e', href: '/app/emissoes/cte', icon: FileText },
     { key: 'mdfe', label: 'MDF-e', href: '/app/emissoes/mdfe', icon: Truck },
     { key: 'ciot', label: 'CIOT', href: '/app/emissoes/ciot', icon: Ticket },
+] as const;
+
+const financialNavItems = [
+    { key: 'integration-inbox', label: 'Integrações por e-mail', href: '/app/financeiro/integracoes', icon: Inbox },
+    { key: 'payment-batches', label: 'Lotes de pagamento', href: '/app/financeiro/pagamentos', icon: Banknote },
 ] as const;
 
 const catalogNavItems = [
@@ -248,6 +265,31 @@ const adminLinks = [
                     >
                         {{ fiscal.open_ciots_count }}
                     </span>
+                </Link>
+            </nav>
+
+            <nav class="flex flex-col gap-1">
+                <div
+                    class="px-2 pt-1.5 pb-1 text-[9px] font-semibold tracking-[0.1em] text-[var(--muted)] uppercase"
+                    :class="sidebarCollapsed ? 'lg:hidden' : ''"
+                >
+                    Financeiro
+                </div>
+                <Link
+                    v-for="item in financialNavItems"
+                    :key="item.key"
+                    :href="item.href"
+                    :title="sidebarCollapsed ? item.label : undefined"
+                    class="flex w-full items-center gap-2.5 rounded-[7px] py-2 text-[12px] no-underline transition-colors"
+                    :class="[
+                        sidebarCollapsed ? 'px-2.5 lg:justify-center lg:px-0' : 'px-2.5',
+                        props.activeModule === item.key
+                            ? 'bg-[var(--soft)] font-semibold text-[var(--accent)]'
+                            : 'font-medium text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--text)]',
+                    ]"
+                >
+                    <component :is="item.icon" class="h-4 w-4 shrink-0" :stroke-width="1.7" />
+                    <span :class="sidebarCollapsed ? 'lg:hidden' : ''">{{ item.label }}</span>
                 </Link>
             </nav>
 

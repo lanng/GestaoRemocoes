@@ -198,12 +198,12 @@ function submitDelete(): void {
                 >
                     Tomar ciência
                 </button>
-                <a
-                    :href="`/admin/integration-inbox-items/${props.register.integration_alert.id}`"
+                <Link
+                    :href="`/app/financeiro/integracoes/${props.register.integration_alert.id}`"
                     class="va-btn va-btn-sm no-underline"
                 >
                     Abrir revisão
-                </a>
+                </Link>
             </div>
         </div>
 

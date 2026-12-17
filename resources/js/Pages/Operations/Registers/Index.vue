@@ -1041,15 +1041,15 @@ const statusChips = computed(() => [
                             <td class="px-2.5 py-2.5">
                                 <div class="flex flex-col items-start gap-1">
                                     <StatusPill :tone="row.status_tone" :label="row.status_label" />
-                                    <a
+                                    <Link
                                         v-if="row.integration_alert"
-                                        :href="`/admin/integration-inbox-items/${row.integration_alert.id}`"
+                                        :href="`/app/financeiro/integracoes/${row.integration_alert.id}`"
                                         class="inline-flex items-center gap-1 rounded-[4px] bg-[var(--warn-bg)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--warn-text)] no-underline hover:underline"
                                         :title="`Revisão: ${row.integration_alert.summary}`"
                                     >
                                         <AlertTriangle class="h-2.5 w-2.5 shrink-0" />
                                         <span class="max-w-[110px] truncate">{{ row.integration_alert.summary }}</span>
-                                    </a>
+                                    </Link>
                                 </div>
                             </td>
                             <td class="max-w-[110px] px-2.5 py-2.5 text-[11px] text-[var(--muted)]">
