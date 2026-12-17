@@ -1,5 +1,8 @@
 <?php
 
+use App\Http\Controllers\App\Catalog\CompanyController;
+use App\Http\Controllers\App\Catalog\DriverController;
+use App\Http\Controllers\App\Catalog\VehicleController;
 use App\Http\Controllers\App\Fiscal\CiotController;
 use App\Http\Controllers\App\Fiscal\CteBatchController;
 use App\Http\Controllers\App\Fiscal\CteController;
@@ -81,6 +84,27 @@ Route::middleware('auth')->group(function (): void {
             Route::post('/ciot/{ciot}/encerrar', [CiotController::class, 'close'])->name('ciot.close');
             Route::post('/ciot/{ciot}/cancelar', [CiotController::class, 'cancel'])->name('ciot.cancel');
             Route::delete('/ciot/{ciot}', [CiotController::class, 'destroy'])->name('ciot.destroy');
+        });
+
+        Route::prefix('cadastros')->name('catalog.')->group(function (): void {
+            Route::get('/empresas', [CompanyController::class, 'index'])->name('companies.index');
+            Route::get('/empresas/nova', [CompanyController::class, 'create'])->name('companies.create');
+            Route::post('/empresas', [CompanyController::class, 'store'])->name('companies.store');
+            Route::get('/empresas/{company}/editar', [CompanyController::class, 'edit'])->name('companies.edit');
+            Route::put('/empresas/{company}', [CompanyController::class, 'update'])->name('companies.update');
+
+            Route::get('/frota', [VehicleController::class, 'index'])->name('vehicles.index');
+            Route::get('/frota/novo', [VehicleController::class, 'create'])->name('vehicles.create');
+            Route::post('/frota', [VehicleController::class, 'store'])->name('vehicles.store');
+            Route::get('/frota/{ciotVehicle}/editar', [VehicleController::class, 'edit'])->name('vehicles.edit');
+            Route::put('/frota/{ciotVehicle}', [VehicleController::class, 'update'])->name('vehicles.update');
+
+            Route::get('/motoristas', [DriverController::class, 'index'])->name('drivers.index');
+            Route::get('/motoristas/novo', [DriverController::class, 'create'])->name('drivers.create');
+            Route::post('/motoristas', [DriverController::class, 'store'])->name('drivers.store');
+            Route::get('/motoristas/{mdfeDriver}/editar', [DriverController::class, 'edit'])->name('drivers.edit');
+            Route::put('/motoristas/{mdfeDriver}', [DriverController::class, 'update'])->name('drivers.update');
+            Route::delete('/motoristas/{mdfeDriver}', [DriverController::class, 'destroy'])->name('drivers.destroy');
         });
     });
 });
