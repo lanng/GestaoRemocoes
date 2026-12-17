@@ -72,15 +72,10 @@ const chips: Array<{ key: string; label: string; count?: number }> = [
     <Head title="CT-e · Emissões" />
 
     <AppShell active-module="cte" :breadcrumbs="[{ label: 'Emissões' }, { label: 'CT-e' }]">
-        <div class="mb-5 flex flex-wrap items-end justify-between gap-4">
-            <div>
-                <h1 class="m-0 text-[26px] leading-tight font-semibold tracking-[-0.9px]">
-                    Conhecimentos de transporte (CT-e)
-                </h1>
-                <p class="mt-1 mb-0 text-[12px] text-[var(--muted)]">
-                    Emita CT-e avulso (carga geral), CT-e de álcool (NF-e XML) ou acompanhe os CT-es de lotes de remoção.
-                </p>
-            </div>
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-4">
+            <h1 class="m-0 text-[24px] leading-tight font-semibold tracking-[-0.7px]">
+                Conhecimentos de transporte (CT-e)
+            </h1>
             <div class="flex flex-wrap items-center gap-2">
                 <button type="button" class="va-btn" @click="showZipModal = true">
                     <Download class="h-3.5 w-3.5" />

@@ -102,10 +102,6 @@ function runDelete(): void {
                 <div class="mb-1.5 flex flex-wrap items-center gap-2">
                     <StatusPill :tone="props.document.tone" :label="props.document.fiscal_status_label" />
                     <span class="rounded-[4px] bg-[var(--neutral-bg)] px-2 py-0.5 text-[9px] font-bold uppercase">{{ props.document.line_label }}</span>
-                    <span class="inline-flex items-center gap-1 rounded-full bg-[var(--good-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--good-text)]">
-                        <span class="h-1.5 w-1.5 rounded-full bg-current" />
-                        Polling 5s
-                    </span>
                 </div>
                 <h1 class="m-0 text-[26px] leading-tight font-semibold tracking-[-0.9px]">
                     MDF-e {{ props.document.mdfe_number || `#${props.document.id}` }}

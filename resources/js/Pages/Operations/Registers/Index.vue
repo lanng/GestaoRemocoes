@@ -729,15 +729,10 @@ const statusChips = computed(() => [
     <Head title="Registros · Operacional" />
 
     <AppShell active-module="registers" :breadcrumbs="[{ label: 'Operacional' }, { label: 'Registros de Remoção' }]">
-        <div class="mb-5 flex flex-wrap items-end justify-between gap-4">
-            <div>
-                <h1 class="m-0 text-[26px] leading-tight font-semibold tracking-[-0.9px]">
-                    Registros de Remoção
-                </h1>
-                <p class="mt-1 mb-0 text-[12px] text-[var(--muted)]">
-                    Planilha operacional com filtros por coluna (cores, cidades, datas e locais), condição inline e lotes de CT-e.
-                </p>
-            </div>
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-4">
+            <h1 class="m-0 text-[24px] leading-tight font-semibold tracking-[-0.7px]">
+                Registros de Remoção
+            </h1>
             <Link href="/app/operacional/registros/novo" class="va-btn va-btn-primary no-underline">
                 <Plus class="h-3.5 w-3.5" />
                 <span>Novo registro</span>

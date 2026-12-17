@@ -52,14 +52,9 @@ const chips: Array<{ key: string; label: string; count?: number }> = [
     <Head title="Lotes de CT-e · Emissões" />
 
     <AppShell active-module="cte-batches" :breadcrumbs="[{ label: 'Emissões' }, { label: 'Lotes de CT-e' }]">
-        <div class="mb-5 flex flex-wrap items-end justify-between gap-4">
-            <div>
-                <h1 class="m-0 text-[26px] leading-tight font-semibold tracking-[-0.9px]">Lotes de CT-e</h1>
-                <p class="mt-1 mb-0 text-[12px] text-[var(--muted)]">
-                    Fluxo de remoção de veículos: conferência de partes (alias fiscal), aprovação do lote, CIOT e MDF-e da viagem.
-                </p>
-            </div>
-            <a href="/admin/registers" class="va-btn no-underline">Criar lote em Remoções (Admin)</a>
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-4">
+            <h1 class="m-0 text-[24px] leading-tight font-semibold tracking-[-0.7px]">Lotes de CT-e</h1>
+            <Link href="/app/operacional/registros" class="va-btn no-underline">Criar lote em Registros</Link>
         </div>
 
         <div class="mb-4.5 grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">

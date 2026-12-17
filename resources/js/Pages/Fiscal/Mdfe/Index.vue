@@ -106,15 +106,10 @@ const chips: Array<{ key: string; label: string; count?: number }> = [
     <Head title="MDF-e · Emissões" />
 
     <AppShell active-module="mdfe" :breadcrumbs="[{ label: 'Emissões' }, { label: 'MDF-e' }]">
-        <div class="mb-5 flex flex-wrap items-end justify-between gap-4">
-            <div>
-                <h1 class="m-0 text-[26px] leading-tight font-semibold tracking-[-0.9px]">
-                    Manifestos de transporte (MDF-e)
-                </h1>
-                <p class="mt-1 mb-0 text-[12px] text-[var(--muted)]">
-                    Documentos, motorista, percurso, encerramento integrado SEFAZ + ANTT e gestão de eventos fiscais.
-                </p>
-            </div>
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-4">
+            <h1 class="m-0 text-[24px] leading-tight font-semibold tracking-[-0.7px]">
+                Manifestos de transporte (MDF-e)
+            </h1>
             <div class="flex flex-wrap items-center gap-2">
                 <button type="button" class="va-btn" @click="showZipModal = true">
                     <Download class="h-3.5 w-3.5" />
@@ -188,17 +183,12 @@ const chips: Array<{ key: string; label: string; count?: number }> = [
                     <tbody>
                         <tr v-for="doc in props.documents.data" :key="doc.id" class="border-b border-[var(--line)] last:border-b-0 hover:bg-[var(--soft)]">
                             <td class="px-3.5 py-3">
-                                <Link :href="`/app/emissoes/mdfe/${doc.id}`" class="flex items-center gap-2.5 no-underline">
-                                    <div class="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-[7px] bg-[var(--soft)] text-[var(--accent)]">
-                                        <Truck class="h-4 w-4" />
-                                    </div>
-                                    <div>
-                                        <strong class="mono block text-[12px] text-[var(--text)]">{{ doc.mdfe_number }}</strong>
-                                        <small class="block text-[10px] text-[var(--muted)]">
-                                            {{ doc.authorized_at || doc.created_at || '—' }}
-                                            <template v-if="doc.batch_id"> · Lote #{{ doc.batch_id }}</template>
-                                        </small>
-                                    </div>
+                                <Link :href="`/app/emissoes/mdfe/${doc.id}`" class="block no-underline">
+                                    <strong class="mono block text-[12px] text-[var(--text)] hover:text-[var(--accent)]">{{ doc.mdfe_number }}</strong>
+                                    <small class="block text-[10px] text-[var(--muted)]">
+                                        {{ doc.authorized_at || doc.created_at || '—' }}
+                                        <template v-if="doc.batch_id"> · Lote #{{ doc.batch_id }}</template>
+                                    </small>
                                 </Link>
                             </td>
                             <td class="px-3.5 py-3"><span class="rounded-[4px] bg-[var(--neutral-bg)] px-1.5 py-0.5 text-[9px] font-bold uppercase">{{ doc.line_label }}</span></td>

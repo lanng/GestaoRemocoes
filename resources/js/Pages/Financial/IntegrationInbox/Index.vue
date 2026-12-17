@@ -63,12 +63,9 @@ function applyFilters(overrides: Partial<typeof props.filters> = {}): void {
 
     <AppShell active-module="integration-inbox" :breadcrumbs="[{ label: 'Financeiro' }, { label: 'Integrações por E-mail' }]">
         <div class="mb-5">
-            <h1 class="m-0 text-[26px] leading-tight font-semibold tracking-[-0.9px]">
+            <h1 class="m-0 text-[24px] leading-tight font-semibold tracking-[-0.7px]">
                 Integrações por E-mail
             </h1>
-            <p class="mt-1 mb-0 text-[12px] text-[var(--muted)]">
-                Checklists digitais, pedidos de remoção recebidos do Outlook/Graph e avisos de erro de CT-e para conciliação.
-            </p>
         </div>
 
         <div class="mb-4.5 grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">

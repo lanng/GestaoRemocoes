@@ -4,18 +4,24 @@ namespace App\Http\Controllers\App\Fiscal;
 
 use App\Enums\CteDocumentStatusEnum;
 use App\Enums\CteEmissionBatchStatusEnum;
+use App\Enums\FiscalDocumentStatusEnum;
 use App\Http\Controllers\Controller;
 use App\Models\City;
 use App\Models\Company;
 use App\Models\CteDocument;
 use App\Models\CteEmissionBatch;
+use App\Models\Register;
 use App\Services\Cte\ApproveCteEmissionBatch;
 use App\Services\Cte\CheckCteBatchParties;
+use App\Services\Cte\CreateCteEmissionBatch;
 use App\Services\Cte\DeleteDraftCteEmissionBatch;
 use App\Services\Cte\RemoveDraftCteDocument;
 use App\Services\Cte\SaveCteFiscalAlias;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
@@ -208,6 +214,11 @@ class CteBatchController extends Controller
                 })->values(),
                 'can' => [
                     'approve' => $cteEmissionBatch->status === CteEmissionBatchStatusEnum::DRAFT && $partyReady,
+                    'add_registers' => in_array($cteEmissionBatch->status, [
+                        CteEmissionBatchStatusEnum::DRAFT,
+                        CteEmissionBatchStatusEnum::COMPLETED,
+                        CteEmissionBatchStatusEnum::COMPLETED_WITH_ERRORS,
+                    ], true),
                     'delete' => $batchDeleter->canDelete($cteEmissionBatch),
                 ],
             ],
@@ -274,6 +285,76 @@ class CteBatchController extends Controller
             $remover->handle($cteDocument);
 
             return back()->with('success', 'Registro retirado do lote.');
+        } catch (Throwable $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+    }
+
+    public function searchEligibleRegisters(Request $request, CteEmissionBatch $cteEmissionBatch): JsonResponse
+    {
+        $search = trim((string) $request->query('q', ''));
+
+        $registers = Register::query()
+            ->whereDoesntHave('cteDocuments', fn (Builder $query): Builder => $query->whereIn('status', [
+                CteDocumentStatusEnum::DRAFT->value,
+                CteDocumentStatusEnum::QUEUED->value,
+                CteDocumentStatusEnum::CLAIMED->value,
+                CteDocumentStatusEnum::FILLING->value,
+                CteDocumentStatusEnum::VALIDATING->value,
+                CteDocumentStatusEnum::READY_TO_AUTHORIZE->value,
+                CteDocumentStatusEnum::AUTHORIZING->value,
+                CteDocumentStatusEnum::WAITING_FOR_XML->value,
+                CteDocumentStatusEnum::RECONCILIATION_REQUIRED->value,
+                CteDocumentStatusEnum::AUTHORIZED->value,
+            ]))
+            ->whereDoesntHave('cteDocuments', fn (Builder $query): Builder => $query
+                ->where('status', CteDocumentStatusEnum::FAILED_BEFORE_AUTHORIZATION->value)
+                ->where(fn (Builder $q): Builder => $q->whereNotNull('access_key')->orWhereNotNull('payload_xml'))
+                ->where(fn (Builder $q): Builder => $q->whereNull('fiscal_status')
+                    ->orWhere('fiscal_status', '!=', FiscalDocumentStatusEnum::CANCELLED->value))
+                ->where(fn (Builder $q): Builder => $q->whereNull('fiscal_status_code')->orWhere('fiscal_status_code', '!=', '101')))
+            ->whereDoesntHave('cteDocuments.batch', fn (Builder $query): Builder => $query->whereKey($cteEmissionBatch->id))
+            ->when($search !== '', function (Builder $query) use ($search): void {
+                $query->where(function (Builder $nested) use ($search): void {
+                    $nested->where('vehicle_plate', 'like', "%{$search}%")
+                        ->orWhere('vehicle_id', 'like', "%{$search}%")
+                        ->orWhere('vehicle_model', 'like', "%{$search}%");
+
+                    if (ctype_digit($search)) {
+                        $nested->orWhereKey((int) $search);
+                    }
+                });
+            })
+            ->orderByDesc('id')
+            ->limit(30)
+            ->get(['id', 'vehicle_plate', 'vehicle_id', 'vehicle_model', 'origin_city', 'destination_city']);
+
+        return response()->json([
+            'items' => $registers->map(static fn (Register $r): array => [
+                'id' => $r->id,
+                'label' => "#{$r->id} · {$r->vehicle_plate} · {$r->vehicle_id}",
+                'sublabel' => trim("{$r->vehicle_model} · {$r->origin_city} → {$r->destination_city}"),
+            ])->values(),
+        ]);
+    }
+
+    public function addRegisters(
+        Request $request,
+        CteEmissionBatch $cteEmissionBatch,
+        CreateCteEmissionBatch $creator,
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'register_ids' => ['required', 'array', 'min:1'],
+            'register_ids.*' => ['integer', 'distinct', 'exists:registers,id'],
+        ]);
+
+        try {
+            $registers = Register::query()->whereIn('id', $validated['register_ids'])->get();
+            $creator->addRegistersToBatch($cteEmissionBatch, $registers);
+
+            return back()->with('success', 'Registros incluídos no lote em rascunho para revisão.');
+        } catch (ValidationException $exception) {
+            return back()->with('error', collect($exception->errors())->flatten()->implode(' '));
         } catch (Throwable $exception) {
             return back()->with('error', $exception->getMessage());
         }

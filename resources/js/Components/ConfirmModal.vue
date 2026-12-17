@@ -49,25 +49,24 @@ const btnVariantClass = {
             @click.self="emit('close')"
         >
             <div class="va-card my-auto w-full overflow-visible" :class="widthClass[props.maxWidth]">
-                <div class="flex items-center justify-between border-b border-[var(--line)] px-4.5 py-3.5 text-[11px] text-[var(--muted)]">
-                    <span>{{ props.eyebrow || 'Confirmação' }}</span>
+                <div class="flex items-center justify-between gap-3 border-b border-[var(--line)] px-5 py-3.5">
+                    <h2 class="m-0 text-[15px] font-semibold tracking-[-0.25px] text-[var(--text)]">
+                        {{ props.title }}
+                    </h2>
                     <button
                         type="button"
-                        class="grid h-7 w-7 place-items-center rounded-[6px] border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--soft)] hover:text-[var(--accent)]"
+                        class="grid h-7 w-7 shrink-0 place-items-center rounded-[6px] border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--soft)] hover:text-[var(--accent)]"
                         @click="emit('close')"
                     >
                         <X class="h-3.5 w-3.5" />
                     </button>
                 </div>
 
-                <div class="px-5 py-4.5">
-                    <h2 class="m-0 text-[16px] font-semibold tracking-[-0.25px] text-[var(--text)]">
-                        {{ props.title }}
-                    </h2>
-                    <p v-if="props.subtitle" class="mt-1.5 mb-0 whitespace-pre-line text-[12px] text-[var(--muted)]">
+                <div class="px-5 py-4">
+                    <p v-if="props.subtitle" class="m-0 whitespace-pre-line text-[12px] text-[var(--muted)]">
                         {{ props.subtitle }}
                     </p>
-                    <div v-if="$slots.default" class="mt-4">
+                    <div v-if="$slots.default" :class="props.subtitle ? 'mt-4' : ''">
                         <slot />
                     </div>
                 </div>

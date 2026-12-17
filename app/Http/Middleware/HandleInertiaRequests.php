@@ -6,6 +6,8 @@ use App\Enums\CiotStatusEnum;
 use App\Models\Ciot;
 use App\Models\IntegrationInboxItem;
 use App\Models\MdfeDocument;
+use App\Services\Dfe\SefazCertificate;
+use App\Services\Dfe\SefazException;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -92,22 +94,32 @@ class HandleInertiaRequests extends Middleware
      */
     private function certificateStatus(): array
     {
-        $validTo = config('ciot.cert_valid_to');
-        $certPath = config('ciot.cert_path');
-        $certPassword = config('ciot.cert_password');
+        try {
+            $certificate = new SefazCertificate;
+            $expiresAt = $certificate->expiresAt()->timezone('America/Sao_Paulo');
+            $days = $certificate->daysUntilExpiry();
 
-        $expiresAt = null;
-        if (is_string($certPath) && is_file($certPath) && is_string($certPassword)) {
-            $certs = [];
-            if (@openssl_pkcs12_read((string) file_get_contents($certPath), $certs, $certPassword) && isset($certs['cert'])) {
-                $parsed = @openssl_x509_parse($certs['cert']);
-                if (isset($parsed['validTo_time_t'])) {
-                    $expiresAt = CarbonImmutable::createFromTimestamp((int) $parsed['validTo_time_t']);
-                }
+            if ($days <= 0) {
+                return [
+                    'value' => 'Vencido',
+                    'footnote' => 'Venceu em '.$expiresAt->format('d/m/Y'),
+                    'tone' => 'bad',
+                ];
             }
+
+            return [
+                'value' => $days.' '.($days === 1 ? 'dia' : 'dias'),
+                'footnote' => 'Vence em '.$expiresAt->format('d/m/Y'),
+                'tone' => $days <= 30 ? 'bad' : ($days <= 60 ? 'warn' : 'good'),
+            ];
+        } catch (SefazException) {
+            // Fall back to explicit valid_to config if PFX is not readable
         }
 
-        if ($expiresAt === null && is_string($validTo) && $validTo !== '') {
+        $validTo = config('ciot.cert_valid_to');
+        $expiresAt = null;
+
+        if (is_string($validTo) && $validTo !== '') {
             try {
                 $expiresAt = CarbonImmutable::parse($validTo);
             } catch (Throwable) {
@@ -118,7 +130,7 @@ class HandleInertiaRequests extends Middleware
         if ($expiresAt === null) {
             return [
                 'value' => 'Não configurado',
-                'footnote' => 'Defina CIOT_CERT_PATH',
+                'footnote' => 'Defina DFE_CERT_PATH / CIOT_CERT_PATH',
                 'tone' => 'neutral',
             ];
         }
@@ -136,7 +148,7 @@ class HandleInertiaRequests extends Middleware
         return [
             'value' => "{$days} dias",
             'footnote' => 'Vence em '.$expiresAt->format('d/m/Y'),
-            'tone' => $days <= 60 ? 'warn' : 'good',
+            'tone' => $days <= 30 ? 'bad' : ($days <= 60 ? 'warn' : 'good'),
         ];
     }
 }

@@ -20,12 +20,9 @@ const props = defineProps<{
 
     <AppShell active-module="microsoft-graph" :breadcrumbs="[{ label: 'Sistema' }, { label: 'Integração Outlook' }]">
         <div class="mb-5">
-            <h1 class="m-0 text-[26px] leading-tight font-semibold tracking-[-0.9px]">
+            <h1 class="m-0 text-[24px] leading-tight font-semibold tracking-[-0.7px]">
                 Integração Outlook (Microsoft Graph)
             </h1>
-            <p class="mt-1 mb-0 text-[12px] text-[var(--muted)]">
-                Conexão OAuth da caixa de e-mails utilizada para leitura automática de pedidos de remoção, checklists e avisos de CT-e.
-            </p>
         </div>
 
         <div class="va-card max-w-[680px] p-6">

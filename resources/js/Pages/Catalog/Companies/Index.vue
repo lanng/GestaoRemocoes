@@ -51,15 +51,10 @@ const chips: Array<{ key: string; label: string; count: number }> = [
     <Head title="Empresas · Cadastros" />
 
     <AppShell active-module="companies" :breadcrumbs="[{ label: 'Cadastros' }, { label: 'Empresas' }]">
-        <div class="mb-5 flex flex-wrap items-end justify-between gap-4">
-            <div>
-                <h1 class="m-0 text-[26px] leading-tight font-semibold tracking-[-0.9px]">
-                    Empresas e Pátios
-                </h1>
-                <p class="mt-1 mb-0 text-[12px] text-[var(--muted)]">
-                    Cadastro fiscal neutro de pátios Copart, seguradoras, distribuidoras e destinatários usados no CT-e e CIOT.
-                </p>
-            </div>
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-4">
+            <h1 class="m-0 text-[24px] leading-tight font-semibold tracking-[-0.7px]">
+                Empresas e Pátios
+            </h1>
             <Link href="/app/cadastros/empresas/nova" class="va-btn va-btn-primary no-underline">
                 <Plus class="h-3.5 w-3.5" />
                 <span>Nova empresa</span>
@@ -119,19 +114,14 @@ const chips: Array<{ key: string; label: string; count: number }> = [
                     <tbody>
                         <tr v-for="company in props.companies.data" :key="company.id" class="border-b border-[var(--line)] last:border-b-0 hover:bg-[var(--soft)]">
                             <td class="px-3.5 py-3">
-                                <Link :href="`/app/cadastros/empresas/${company.id}/editar`" class="flex items-center gap-2.5 no-underline">
-                                    <div class="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-[7px] bg-[var(--soft)] text-[var(--accent)]">
-                                        <Building2 class="h-4 w-4" />
-                                    </div>
-                                    <div class="min-w-0">
-                                        <strong class="block text-[12px] text-[var(--text)]">{{ company.name }}</strong>
-                                        <span
-                                            v-if="company.is_copart_yard"
-                                            class="mt-0.5 inline-block rounded-[4px] bg-[var(--soft)] px-1.5 py-0.5 text-[9px] font-bold text-[var(--accent)] uppercase"
-                                        >
-                                            Pátio Copart
-                                        </span>
-                                    </div>
+                                <Link :href="`/app/cadastros/empresas/${company.id}/editar`" class="block no-underline">
+                                    <strong class="block text-[12px] text-[var(--text)] hover:text-[var(--accent)]">{{ company.name }}</strong>
+                                    <span
+                                        v-if="company.is_copart_yard"
+                                        class="mt-0.5 inline-block rounded-[4px] bg-[var(--soft)] px-1.5 py-0.5 text-[9px] font-bold text-[var(--accent)] uppercase"
+                                    >
+                                        Pátio Copart
+                                    </span>
                                 </Link>
                             </td>
                             <td class="px-3.5 py-3">

@@ -69,15 +69,10 @@ function submitConfirm(): void {
     <Head title="Lotes de Pagamento · Financeiro" />
 
     <AppShell active-module="payment-batches" :breadcrumbs="[{ label: 'Financeiro' }, { label: 'Lotes de Pagamento' }]">
-        <div class="mb-5 flex flex-wrap items-end justify-between gap-4">
-            <div>
-                <h1 class="m-0 text-[26px] leading-tight font-semibold tracking-[-0.9px]">
-                    Lotes de Pagamento
-                </h1>
-                <p class="mt-1 mb-0 text-[12px] text-[var(--muted)]">
-                    Fechamento quinzenal de remoções entregues, conferência de itens e confirmação de recebimento.
-                </p>
-            </div>
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-4">
+            <h1 class="m-0 text-[24px] leading-tight font-semibold tracking-[-0.7px]">
+                Lotes de Pagamento
+            </h1>
             <button type="button" class="va-btn va-btn-primary" :disabled="busy" @click="generatePending">
                 <RefreshCw class="h-3.5 w-3.5" :class="busy ? 'animate-spin' : ''" />
                 <span>Gerar lotes pendentes</span>
@@ -129,14 +124,9 @@ function submitConfirm(): void {
                     <tbody>
                         <tr v-for="batch in props.batches.data" :key="batch.id" class="border-b border-[var(--line)] last:border-b-0 hover:bg-[var(--soft)]/60">
                             <td class="px-3.5 py-3">
-                                <Link :href="`/app/financeiro/pagamentos/${batch.id}`" class="flex items-center gap-2.5 no-underline">
-                                    <div class="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-[7px] bg-[var(--soft)] text-[var(--accent)]">
-                                        <Banknote class="h-4 w-4" />
-                                    </div>
-                                    <div>
-                                        <strong class="block text-[12px] text-[var(--text)]">Lote #{{ batch.id }}</strong>
-                                        <small class="mono block text-[10px] text-[var(--muted)]">{{ batch.window_start }} a {{ batch.window_end }}</small>
-                                    </div>
+                                <Link :href="`/app/financeiro/pagamentos/${batch.id}`" class="block no-underline">
+                                    <strong class="block text-[12px] text-[var(--text)] hover:text-[var(--accent)]">Lote #{{ batch.id }}</strong>
+                                    <small class="mono block text-[10px] text-[var(--muted)]">{{ batch.window_start }} a {{ batch.window_end }}</small>
                                 </Link>
                             </td>
                             <td class="px-3.5 py-3"><StatusPill :tone="batch.status_tone" :label="batch.status_label" /></td>

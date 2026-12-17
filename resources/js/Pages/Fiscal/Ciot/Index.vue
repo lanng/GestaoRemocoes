@@ -142,15 +142,10 @@ function submitEmit(): void {
         active-module="ciot"
         :breadcrumbs="[{ label: 'Emissões' }, { label: 'CIOT' }]"
     >
-        <div class="mb-5 flex flex-wrap items-end justify-between gap-4">
-            <div>
-                <h1 class="m-0 text-[26px] leading-tight font-semibold tracking-[-0.9px]">
-                    Operações de transporte (CIOT)
-                </h1>
-                <p class="mt-1 mb-0 text-[12px] text-[var(--muted)]">
-                    Controle declarações ANTT, acompanhe viagens abertas e realize encerramento ou cancelamento.
-                </p>
-            </div>
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-4">
+            <h1 class="m-0 text-[24px] leading-tight font-semibold tracking-[-0.7px]">
+                Operações de transporte (CIOT)
+            </h1>
             <Link href="/app/emissoes/ciot/novo" class="va-btn va-btn-primary no-underline">
                 <Plus class="h-3.5 w-3.5" />
                 <span>Novo CIOT</span>
@@ -193,14 +188,6 @@ function submitEmit(): void {
         </div>
 
         <div class="va-card overflow-hidden">
-            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] px-4.5 py-3.5">
-                <h2 class="m-0 text-[15px] font-semibold tracking-[-0.25px]">Operações CIOT</h2>
-                <span class="inline-flex items-center gap-1.5 rounded-full bg-[var(--good-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--good-text)]">
-                    <span class="h-1.5 w-1.5 rounded-full bg-current" />
-                    Atualização automática 15s
-                </span>
-            </div>
-
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] px-4.5 py-3">
                 <div class="flex flex-wrap items-center gap-1.5">
                     <button

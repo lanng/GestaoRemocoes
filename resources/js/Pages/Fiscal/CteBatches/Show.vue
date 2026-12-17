@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue';
 import { Head, Link, router, usePoll } from '@inertiajs/vue3';
 import axios from 'axios';
-import { ArrowLeftRight, ExternalLink, Eye, MinusCircle } from 'lucide-vue-next';
+import { ArrowLeftRight, ExternalLink, Eye, MinusCircle, Plus } from 'lucide-vue-next';
 import AppShell from '@/Layouts/AppShell.vue';
 import ConfirmModal from '@/Components/ConfirmModal.vue';
 import SearchSelect, { type SearchSelectOption } from '@/Components/SearchSelect.vue';
@@ -77,7 +77,7 @@ interface BatchDetail {
     ciots: Array<{ id: number; full_number: string; status: string; status_label: string; error_message: string | null }>;
     mdfes: Array<{ id: number; mdfe_number: string | null; status: string; status_label: string; fiscal_status_code: string | null; access_key: string | null }>;
     documents: BatchDocument[];
-    can: { approve: boolean; delete: boolean };
+    can: { approve: boolean; add_registers: boolean; delete: boolean };
 }
 
 interface CompanyRow {
@@ -99,6 +99,59 @@ usePoll(5000);
 const busy = ref(false);
 const showApproveModal = ref(false);
 const showDeleteModal = ref(false);
+const showAddRegistersModal = ref(false);
+const addRegistersSearch = ref('');
+const eligibleRegisters = ref<Array<{ id: number; label: string; sublabel: string }>>([]);
+const selectedRegisterIds = ref<number[]>([]);
+const loadingEligible = ref(false);
+
+async function openAddRegistersModal(): Promise<void> {
+    showAddRegistersModal.value = true;
+    selectedRegisterIds.value = [];
+    addRegistersSearch.value = '';
+    await fetchEligibleRegisters();
+}
+
+async function fetchEligibleRegisters(): Promise<void> {
+    loadingEligible.value = true;
+    try {
+        const { data } = await axios.get(`/app/emissoes/lotes-cte/${props.batch.id}/registros-elegiveis`, {
+            params: { q: addRegistersSearch.value },
+        });
+        eligibleRegisters.value = data.items ?? [];
+    } catch {
+        eligibleRegisters.value = [];
+    } finally {
+        loadingEligible.value = false;
+    }
+}
+
+function toggleEligibleRegister(id: number): void {
+    const idx = selectedRegisterIds.value.indexOf(id);
+    if (idx >= 0) {
+        selectedRegisterIds.value.splice(idx, 1);
+    } else {
+        selectedRegisterIds.value.push(id);
+    }
+}
+
+function submitAddRegisters(): void {
+    if (selectedRegisterIds.value.length === 0) {
+        return;
+    }
+    busy.value = true;
+    router.post(
+        `/app/emissoes/lotes-cte/${props.batch.id}/registros`,
+        { register_ids: selectedRegisterIds.value },
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                busy.value = false;
+                showAddRegistersModal.value = false;
+            },
+        },
+    );
+}
 const registerModalDoc = ref<BatchDocument | null>(null);
 const removeTargetDoc = ref<BatchDocument | null>(null);
 
@@ -251,10 +304,6 @@ function submitResolveParty(): void {
                 <div class="mb-1.5 flex flex-wrap items-center gap-2">
                     <StatusPill :tone="props.batch.tone" :label="props.batch.status_label" />
                     <span class="rounded-[4px] bg-[var(--neutral-bg)] px-2 py-0.5 text-[9px] font-bold uppercase">{{ props.batch.execution_label }}</span>
-                    <span class="inline-flex items-center gap-1 rounded-full bg-[var(--good-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--good-text)]">
-                        <span class="h-1.5 w-1.5 rounded-full bg-current" />
-                        Polling 5s
-                    </span>
                 </div>
                 <h1 class="m-0 text-[26px] leading-tight font-semibold tracking-[-0.9px]">Lote de CT-e #{{ props.batch.id }}</h1>
                 <p class="mt-1 mb-0 text-[12px] text-[var(--muted)]">
@@ -264,6 +313,15 @@ function submitResolveParty(): void {
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
+                <button
+                    v-if="props.batch.can.add_registers"
+                    type="button"
+                    class="va-btn"
+                    @click="openAddRegistersModal"
+                >
+                    <Plus class="h-3.5 w-3.5" />
+                    <span>Incluir registros</span>
+                </button>
                 <button
                     v-if="props.batch.status === 'draft'"
                     type="button"
@@ -570,6 +628,52 @@ function submitResolveParty(): void {
                         placeholder="Pesquisar município por nome ou IBGE..."
                         search-placeholder="Digite o nome da cidade ou IBGE..."
                     />
+                </div>
+            </div>
+        </ConfirmModal>
+
+        <ConfirmModal
+            :open="showAddRegistersModal"
+            title="Incluir registros no lote"
+            subtitle="Os novos CT-es serão adicionados em rascunho para revisão antes da transmissão."
+            :confirm-label="`Incluir (${selectedRegisterIds.length})`"
+            :loading="busy"
+            @close="showAddRegistersModal = false"
+            @confirm="submitAddRegisters"
+        >
+            <div class="flex flex-col gap-2.5">
+                <div class="flex gap-1.5">
+                    <input
+                        v-model="addRegistersSearch"
+                        type="text"
+                        placeholder="Buscar por placa, ID ou código do veículo..."
+                        class="va-input text-[11px]"
+                        @keyup.enter="fetchEligibleRegisters"
+                    />
+                    <button type="button" class="va-btn va-btn-sm shrink-0" :disabled="loadingEligible" @click="fetchEligibleRegisters">
+                        Buscar
+                    </button>
+                </div>
+                <div class="max-h-[240px] overflow-y-auto rounded-[8px] border border-[var(--line)] bg-[var(--bg)] p-1.5">
+                    <label
+                        v-for="reg in eligibleRegisters"
+                        :key="reg.id"
+                        class="flex cursor-pointer items-start gap-2 rounded-[6px] px-2 py-1.5 text-[11px] hover:bg-[var(--surface)]"
+                    >
+                        <input
+                            type="checkbox"
+                            :checked="selectedRegisterIds.includes(reg.id)"
+                            class="mt-0.5 accent-[var(--accent)]"
+                            @change="toggleEligibleRegister(reg.id)"
+                        />
+                        <div class="min-w-0">
+                            <b class="mono block text-[11px]">{{ reg.label }}</b>
+                            <small class="block truncate text-[10px] text-[var(--muted)]">{{ reg.sublabel }}</small>
+                        </div>
+                    </label>
+                    <div v-if="!loadingEligible && eligibleRegisters.length === 0" class="py-4 text-center text-[11px] text-[var(--muted)]">
+                        Nenhum registro elegível encontrado.
+                    </div>
                 </div>
             </div>
         </ConfirmModal>

@@ -56,15 +56,10 @@ const chips: Array<{ key: string; label: string; count: number }> = [
     <Head title="Frota · Cadastros" />
 
     <AppShell active-module="vehicles" :breadcrumbs="[{ label: 'Cadastros' }, { label: 'Frota' }]">
-        <div class="mb-5 flex flex-wrap items-end justify-between gap-4">
-            <div>
-                <h1 class="m-0 text-[26px] leading-tight font-semibold tracking-[-0.9px]">
-                    Veículos da frota
-                </h1>
-                <p class="mt-1 mb-0 text-[12px] text-[var(--muted)]">
-                    Automotores e reboques utilizados na composição de CIOT, MDF-e e cálculo de eixos ANTT.
-                </p>
-            </div>
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-4">
+            <h1 class="m-0 text-[24px] leading-tight font-semibold tracking-[-0.7px]">
+                Veículos da frota
+            </h1>
             <Link href="/app/cadastros/frota/novo" class="va-btn va-btn-primary no-underline">
                 <Plus class="h-3.5 w-3.5" />
                 <span>Novo veículo</span>
@@ -125,14 +120,9 @@ const chips: Array<{ key: string; label: string; count: number }> = [
                     <tbody>
                         <tr v-for="v in props.vehicles.data" :key="v.id" class="border-b border-[var(--line)] last:border-b-0 hover:bg-[var(--soft)]">
                             <td class="px-3.5 py-3">
-                                <Link :href="`/app/cadastros/frota/${v.id}/editar`" class="flex items-center gap-2.5 no-underline">
-                                    <div class="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-[7px] bg-[var(--soft)] text-[var(--accent)]">
-                                        <Truck class="h-4 w-4" />
-                                    </div>
-                                    <div>
-                                        <strong class="mono block text-[12px] text-[var(--text)]">{{ v.plate }} <span v-if="v.uf" class="font-normal text-[var(--muted)]">({{ v.uf }})</span></strong>
-                                        <small class="block text-[10px] text-[var(--muted)]">{{ v.description || 'Sem descrição' }}</small>
-                                    </div>
+                                <Link :href="`/app/cadastros/frota/${v.id}/editar`" class="block no-underline">
+                                    <strong class="mono block text-[12px] text-[var(--text)] hover:text-[var(--accent)]">{{ v.plate }} <span v-if="v.uf" class="font-normal text-[var(--muted)]">({{ v.uf }})</span></strong>
+                                    <small class="block text-[10px] text-[var(--muted)]">{{ v.description || '—' }}</small>
                                 </Link>
                             </td>
                             <td class="px-3.5 py-3">

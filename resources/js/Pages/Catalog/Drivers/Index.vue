@@ -67,15 +67,10 @@ const chips: Array<{ key: string; label: string; count?: number }> = [
     <Head title="Motoristas · Cadastros" />
 
     <AppShell active-module="drivers" :breadcrumbs="[{ label: 'Cadastros' }, { label: 'Motoristas MDF-e' }]">
-        <div class="mb-5 flex flex-wrap items-end justify-between gap-4">
-            <div>
-                <h1 class="m-0 text-[26px] leading-tight font-semibold tracking-[-0.9px]">
-                    Motoristas MDF-e
-                </h1>
-                <p class="mt-1 mb-0 text-[12px] text-[var(--muted)]">
-                    Condutores habilitados por modalidade operacional e definição do motorista padrão de remoção.
-                </p>
-            </div>
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-4">
+            <h1 class="m-0 text-[24px] leading-tight font-semibold tracking-[-0.7px]">
+                Motoristas MDF-e
+            </h1>
             <Link href="/app/cadastros/motoristas/novo" class="va-btn va-btn-primary no-underline">
                 <Plus class="h-3.5 w-3.5" />
                 <span>Novo motorista</span>
@@ -135,20 +130,15 @@ const chips: Array<{ key: string; label: string; count?: number }> = [
                     <tbody>
                         <tr v-for="driver in props.drivers.data" :key="driver.id" class="border-b border-[var(--line)] last:border-b-0 hover:bg-[var(--soft)]">
                             <td class="px-3.5 py-3">
-                                <Link :href="`/app/cadastros/motoristas/${driver.id}/editar`" class="flex items-center gap-2.5 no-underline">
-                                    <div class="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-[7px] bg-[var(--soft)] text-[var(--accent)]">
-                                        <Users class="h-4 w-4" />
-                                    </div>
-                                    <div>
-                                        <strong class="block text-[12px] text-[var(--text)]">{{ driver.name }}</strong>
-                                        <span
-                                            v-if="driver.is_default"
-                                            class="mt-0.5 inline-flex items-center gap-1 rounded-[4px] bg-[var(--soft)] px-1.5 py-0.5 text-[9px] font-bold text-[var(--accent)] uppercase"
-                                        >
-                                            <Star class="h-2.5 w-2.5" />
-                                            Fixo na remoção
-                                        </span>
-                                    </div>
+                                <Link :href="`/app/cadastros/motoristas/${driver.id}/editar`" class="block no-underline">
+                                    <strong class="block text-[12px] text-[var(--text)] hover:text-[var(--accent)]">{{ driver.name }}</strong>
+                                    <span
+                                        v-if="driver.is_default"
+                                        class="mt-0.5 inline-flex items-center gap-1 rounded-[4px] bg-[var(--soft)] px-1.5 py-0.5 text-[9px] font-bold text-[var(--accent)] uppercase"
+                                    >
+                                        <Star class="h-2.5 w-2.5" />
+                                        Fixo na remoção
+                                    </span>
                                 </Link>
                             </td>
                             <td class="mono px-3.5 py-3 text-[11px] text-[var(--text)]">{{ driver.cpf_masked }}</td>

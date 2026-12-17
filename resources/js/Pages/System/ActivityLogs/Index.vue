@@ -42,12 +42,9 @@ function applyFilters(): void {
 
     <AppShell active-module="activity-logs" :breadcrumbs="[{ label: 'Sistema' }, { label: 'Logs de Atividades' }]">
         <div class="mb-5">
-            <h1 class="m-0 text-[26px] leading-tight font-semibold tracking-[-0.9px]">
+            <h1 class="m-0 text-[24px] leading-tight font-semibold tracking-[-0.7px]">
                 Logs de Atividades
             </h1>
-            <p class="mt-1 mb-0 text-[12px] text-[var(--muted)]">
-                Histórico de auditoria de alterações em registros, CIOTs, CT-es, MDF-es e pagamentos.
-            </p>
         </div>
 
         <div class="va-card overflow-hidden">
