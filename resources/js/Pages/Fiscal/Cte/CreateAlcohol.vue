@@ -5,6 +5,7 @@ import axios from 'axios';
 import { CheckCircle2, FileText, MapPin, Upload } from 'lucide-vue-next';
 import AppShell from '@/Layouts/AppShell.vue';
 import AnttFreightCalculator from '@/Components/AnttFreightCalculator.vue';
+import PtbrInput from '@/Components/PtbrInput.vue';
 import StickySummary from '@/Components/StickySummary.vue';
 import { formatBRL, formatPtbrNumber, parsePtbrNumber } from '@/lib/format';
 import type { AnttCalculationResult, FleetVehicleOption } from '@/types/fiscal';
@@ -337,8 +338,8 @@ function submit(queueNow: boolean): void {
 
                 <div class="grid grid-cols-1 gap-3.5 md:grid-cols-2">
                     <div class="flex flex-col gap-1">
-                        <label class="text-[11px] font-semibold">Valor do frete (R$) <span class="text-[var(--accent)]">*</span></label>
-                        <input v-model="form.freight_value" type="text" inputmode="decimal" placeholder="Ex: 4.850,00" class="va-input mono" />
+                        <label class="text-[11px] font-semibold">Valor do frete <span class="text-[var(--accent)]">*</span></label>
+                        <PtbrInput v-model="form.freight_value" mode="currency" placeholder="4.850,00" required />
                     </div>
                     <div class="flex flex-col gap-1">
                         <label class="text-[11px] font-semibold">Previsão de entrega <span class="text-[var(--accent)]">*</span></label>

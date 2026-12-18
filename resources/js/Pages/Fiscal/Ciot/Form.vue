@@ -5,6 +5,7 @@ import axios from 'axios';
 import { Calculator, Search } from 'lucide-vue-next';
 import AppShell from '@/Layouts/AppShell.vue';
 import AnttFreightCalculator from '@/Components/AnttFreightCalculator.vue';
+import PtbrInput from '@/Components/PtbrInput.vue';
 import SearchSelect, { type SearchSelectOption } from '@/Components/SearchSelect.vue';
 import StepperNav from '@/Components/StepperNav.vue';
 import StickySummary from '@/Components/StickySummary.vue';
@@ -537,10 +538,10 @@ function submit(emitNow: boolean): void {
                         </div>
 
                         <div class="flex flex-col gap-1">
-                            <label class="text-[11px] font-semibold">Distância (km) <span class="text-[var(--accent)]">*</span></label>
+                            <label class="text-[11px] font-semibold">Distância <span class="text-[var(--accent)]">*</span></label>
                             <div class="flex gap-1.5">
-                                <input v-model="form.distance_km" type="text" inputmode="decimal" placeholder="Ex: 574,20" class="va-input mono" />
-                                <button type="button" class="va-btn va-btn-sm" :disabled="distanceLoading" @click="calculateDistance">
+                                <PtbrInput v-model="form.distance_km" mode="decimal" suffix="km" placeholder="574,20" required />
+                                <button type="button" class="va-btn va-btn-sm shrink-0" :disabled="distanceLoading" @click="calculateDistance">
                                     <Calculator class="h-3.5 w-3.5" />
                                     <span>Calcular</span>
                                 </button>
@@ -549,8 +550,8 @@ function submit(emitNow: boolean): void {
                         </div>
 
                         <div class="flex flex-col gap-1">
-                            <label class="text-[11px] font-semibold">Peso da carga (kg)</label>
-                            <input v-model="form.cargo_weight_kg" type="text" inputmode="decimal" placeholder="Ex: 4.000,00" class="va-input mono" />
+                            <label class="text-[11px] font-semibold">Peso da carga</label>
+                            <PtbrInput v-model="form.cargo_weight_kg" mode="decimal" suffix="kg" placeholder="4.000,00" />
                         </div>
 
                         <div class="flex flex-col gap-1">
@@ -625,8 +626,8 @@ function submit(emitNow: boolean): void {
                         </div>
 
                         <div class="flex flex-col gap-1 md:col-span-2">
-                            <label class="text-[11px] font-semibold">Valor do frete total da viagem (R$) <span class="text-[var(--accent)]">*</span></label>
-                            <input v-model="form.freight_value" type="text" inputmode="decimal" placeholder="Ex: 4.310,00" class="va-input mono" />
+                            <label class="text-[11px] font-semibold">Valor do frete total da viagem <span class="text-[var(--accent)]">*</span></label>
+                            <PtbrInput v-model="form.freight_value" mode="currency" placeholder="4.310,00" required />
                             <small v-if="form.errors.freight_value" class="text-[10px] text-[var(--bad-text)]">{{ form.errors.freight_value }}</small>
                             <div v-if="floorDeficit > 0 && anttResult" class="va-note va-note-warn mt-2">
                                 <strong class="block">

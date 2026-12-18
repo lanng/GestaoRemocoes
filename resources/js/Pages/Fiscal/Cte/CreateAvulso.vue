@@ -4,6 +4,7 @@ import { Head, Link, useForm } from '@inertiajs/vue3';
 import { Plus, Trash2 } from 'lucide-vue-next';
 import AppShell from '@/Layouts/AppShell.vue';
 import AnttFreightCalculator from '@/Components/AnttFreightCalculator.vue';
+import PtbrInput from '@/Components/PtbrInput.vue';
 import SearchSelect, { type SearchSelectOption } from '@/Components/SearchSelect.vue';
 import StepperNav from '@/Components/StepperNav.vue';
 import StickySummary from '@/Components/StickySummary.vue';
@@ -343,8 +344,8 @@ function submit(): void {
 
                     <div class="grid grid-cols-1 gap-3.5 md:grid-cols-2">
                         <div class="flex flex-col gap-1">
-                            <label class="text-[11px] font-semibold">Valor total da carga (R$) <span class="text-[var(--accent)]">*</span></label>
-                            <input v-model="form.cargo.value" type="text" inputmode="decimal" placeholder="Ex: 54.000,00" class="va-input mono" />
+                            <label class="text-[11px] font-semibold">Valor total da carga <span class="text-[var(--accent)]">*</span></label>
+                            <PtbrInput v-model="form.cargo.value" mode="currency" placeholder="54.000,00" required />
                         </div>
                         <div class="flex flex-col gap-1">
                             <label class="text-[11px] font-semibold">Produto predominante <span class="text-[var(--accent)]">*</span></label>
@@ -382,7 +383,7 @@ function submit(): void {
                                         <option value="05">05 · MMBTU</option>
                                     </select>
                                     <input v-model="m.measure" type="text" maxlength="20" placeholder="PESO BRUTO, VEICULOS..." class="va-input" />
-                                    <input v-model="m.quantity" type="text" inputmode="decimal" placeholder="1420,00" class="va-input mono" />
+                                    <PtbrInput v-model="m.quantity" mode="decimal" placeholder="1.420,00" />
                                     <button
                                         type="button"
                                         class="grid h-8 w-8 place-items-center rounded-[6px] border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--bad-text)]"
@@ -408,12 +409,12 @@ function submit(): void {
                         </div>
 
                         <div class="flex flex-col gap-1">
-                            <label class="text-[11px] font-semibold">Valor total da prestação (R$) <span class="text-[var(--accent)]">*</span></label>
-                            <input v-model="form.freight.total" type="text" inputmode="decimal" placeholder="Ex: 2.155,00" class="va-input mono" />
+                            <label class="text-[11px] font-semibold">Valor total da prestação <span class="text-[var(--accent)]">*</span></label>
+                            <PtbrInput v-model="form.freight.total" mode="currency" placeholder="2.155,00" required />
                         </div>
                         <div class="flex flex-col gap-1">
-                            <label class="text-[11px] font-semibold">Valor a receber (R$) <span class="text-[var(--accent)]">*</span></label>
-                            <input v-model="form.freight.receivable" type="text" inputmode="decimal" placeholder="Ex: 2.155,00" class="va-input mono" />
+                            <label class="text-[11px] font-semibold">Valor a receber <span class="text-[var(--accent)]">*</span></label>
+                            <PtbrInput v-model="form.freight.receivable" mode="currency" placeholder="2.155,00" required />
                         </div>
 
                         <div v-if="floorDeficit > 0 && anttResult" class="va-note va-note-warn md:col-span-2">
@@ -442,7 +443,7 @@ function submit(): void {
                                     class="grid grid-cols-1 items-end gap-2 rounded-[8px] border border-[var(--line)] bg-[var(--bg)] p-2.5 sm:grid-cols-[1fr_150px_32px]"
                                 >
                                     <input v-model="comp.name" type="text" maxlength="15" placeholder="Ex: FRETE VALOR" class="va-input" />
-                                    <input v-model="comp.value" type="text" inputmode="decimal" placeholder="0,00" class="va-input mono" />
+                                    <PtbrInput v-model="comp.value" mode="currency" placeholder="0,00" />
                                     <button
                                         type="button"
                                         class="grid h-8 w-8 place-items-center rounded-[6px] border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--bad-text)]"

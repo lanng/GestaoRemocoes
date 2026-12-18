@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import axios from 'axios';
 import { Calculator, RefreshCw } from 'lucide-vue-next';
+import PtbrInput from '@/Components/PtbrInput.vue';
 import StatusPill from '@/Components/StatusPill.vue';
 import { formatBRL, formatPtbrNumber, parsePtbrNumber } from '@/lib/format';
 import type { AnttCalculationResult, FleetVehicleOption } from '@/types/fiscal';
@@ -261,12 +262,11 @@ onMounted(async () => {
             <div class="flex flex-col gap-1">
                 <label class="text-[11px] font-semibold text-[var(--text)]">Distância (km)</label>
                 <div class="flex gap-1.5">
-                    <input
+                    <PtbrInput
                         v-model="distanceKm"
-                        type="text"
-                        inputmode="decimal"
-                        placeholder="Ex: 574,20"
-                        class="va-input mono"
+                        mode="decimal"
+                        suffix="km"
+                        placeholder="574,20"
                     />
                     <button
                         v-if="props.originIbge && props.destinationIbge"

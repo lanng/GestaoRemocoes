@@ -4,6 +4,7 @@ import axios from 'axios';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { ArrowLeft, ExternalLink, FileText, Loader2, Sparkles, Upload } from 'lucide-vue-next';
 import AppShell from '@/Layouts/AppShell.vue';
+import PtbrInput from '@/Components/PtbrInput.vue';
 
 interface RegisterPayload {
     id: number;
@@ -373,14 +374,14 @@ function submit(): void {
                 <div class="va-eyebrow mb-3">Financeiro e seguradora</div>
                 <div class="grid grid-cols-1 gap-3.5 md:grid-cols-4">
                     <div class="flex flex-col gap-1">
-                        <label class="text-[11px] font-semibold">Valor frete (R$) <span class="text-[var(--accent)]">*</span></label>
-                        <input v-model="form.value" type="text" inputmode="decimal" required class="va-input mono" placeholder="0,00" />
+                        <label class="text-[11px] font-semibold">Valor frete <span class="text-[var(--accent)]">*</span></label>
+                        <PtbrInput v-model="form.value" mode="currency" placeholder="0,00" required />
                         <small v-if="form.errors.value" class="text-[10px] text-[var(--bad-text)]">{{ form.errors.value }}</small>
                     </div>
 
                     <div class="flex flex-col gap-1">
-                        <label class="text-[11px] font-semibold">Valor FIPE (R$)</label>
-                        <input v-model="form.fipe_value" type="text" inputmode="decimal" class="va-input mono" placeholder="0,00" />
+                        <label class="text-[11px] font-semibold">Valor FIPE</label>
+                        <PtbrInput v-model="form.fipe_value" mode="currency" placeholder="0,00" />
                         <small v-if="form.errors.fipe_value" class="text-[10px] text-[var(--bad-text)]">{{ form.errors.fipe_value }}</small>
                     </div>
 

@@ -5,6 +5,7 @@ import axios from 'axios';
 import { Calculator, CheckCircle2, Plus, Search, Trash2 } from 'lucide-vue-next';
 import AppShell from '@/Layouts/AppShell.vue';
 import AnttFreightCalculator from '@/Components/AnttFreightCalculator.vue';
+import PtbrInput from '@/Components/PtbrInput.vue';
 import SearchSelect, { type SearchSelectOption } from '@/Components/SearchSelect.vue';
 import StepperNav from '@/Components/StepperNav.vue';
 import StickySummary from '@/Components/StickySummary.vue';
@@ -783,10 +784,10 @@ function submit(saveAndRetry = false): void {
                                     </div>
 
                                     <div class="flex flex-col gap-1">
-                                        <label class="text-[11px] font-semibold">Distância (km) <span class="text-[var(--accent)]">*</span></label>
+                                        <label class="text-[11px] font-semibold">Distância <span class="text-[var(--accent)]">*</span></label>
                                         <div class="flex gap-1.5">
-                                            <input v-model="form.new_ciot.distance_km" type="text" inputmode="decimal" placeholder="Ex: 326,00" class="va-input mono" />
-                                            <button type="button" class="va-btn va-btn-sm" :disabled="distanceLoading" @click="calculateNewCiotDistance">
+                                            <PtbrInput v-model="form.new_ciot.distance_km" mode="decimal" suffix="km" placeholder="326,00" />
+                                            <button type="button" class="va-btn va-btn-sm shrink-0" :disabled="distanceLoading" @click="calculateNewCiotDistance">
                                                 <Calculator class="h-3.5 w-3.5" />
                                                 <span>Calcular</span>
                                             </button>
@@ -794,8 +795,8 @@ function submit(saveAndRetry = false): void {
                                     </div>
 
                                     <div class="flex flex-col gap-1">
-                                        <label class="text-[11px] font-semibold">Peso da carga (kg)</label>
-                                        <input v-model="form.new_ciot.cargo_weight_kg" type="text" inputmode="decimal" placeholder="Ex: 4.000,00" class="va-input mono" />
+                                        <label class="text-[11px] font-semibold">Peso da carga</label>
+                                        <PtbrInput v-model="form.new_ciot.cargo_weight_kg" mode="decimal" suffix="kg" placeholder="4.000,00" />
                                     </div>
 
                                     <div class="flex flex-col gap-1 md:col-span-2">
@@ -857,8 +858,8 @@ function submit(saveAndRetry = false): void {
                                     </div>
 
                                     <div class="flex flex-col gap-1 md:col-span-2">
-                                        <label class="text-[11px] font-semibold">Valor do frete do CIOT (R$) <span class="text-[var(--accent)]">*</span></label>
-                                        <input v-model="form.new_ciot.freight_value" type="text" inputmode="decimal" placeholder="Ex: 3.536,69" class="va-input mono" />
+                                        <label class="text-[11px] font-semibold">Valor do frete do CIOT <span class="text-[var(--accent)]">*</span></label>
+                                        <PtbrInput v-model="form.new_ciot.freight_value" mode="currency" placeholder="3.536,69" />
                                         <div v-if="floorDeficit > 0 && anttResult" class="va-note va-note-warn mt-1.5">
                                             <strong class="block">
                                                 Valor abaixo do piso mínimo ANTT ({{ formatBRL(anttResult.minimum_freight) }} — diferença de {{ formatBRL(floorDeficit) }})
@@ -891,8 +892,8 @@ function submit(saveAndRetry = false): void {
                                     <input v-model="form.general_cargo.ncm" type="text" class="va-input mono" />
                                 </div>
                                 <div v-if="form.ciot_mode === 'new'" class="flex flex-col gap-1 md:col-span-2">
-                                    <label class="text-[11px] font-semibold">Peso real manual para o novo CIOT (kg, opcional)</label>
-                                    <input v-model="form.general_cargo.weight_kg" type="text" inputmode="decimal" class="va-input mono" />
+                                    <label class="text-[11px] font-semibold">Peso real manual para o novo CIOT (opcional)</label>
+                                    <PtbrInput v-model="form.general_cargo.weight_kg" mode="decimal" suffix="kg" placeholder="4.000,00" />
                                     <small class="text-[10px] text-[var(--muted)]">Fallback caso o CT-e não traga peso; se ambos existirem, devem coincidir exatamente.</small>
                                 </div>
                             </template>

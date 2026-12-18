@@ -165,6 +165,10 @@ class MdfeController extends Controller
 
         $payload = $request->all();
 
+        if (is_array($payload['general_cargo'] ?? null) && filled($payload['general_cargo']['weight_kg'] ?? null)) {
+            $payload['general_cargo']['weight_kg'] = PtbrNumeric::normalize($payload['general_cargo']['weight_kg']) ?? $payload['general_cargo']['weight_kg'];
+        }
+
         if (($payload['ciot_mode'] ?? null) === 'new' && is_array($payload['new_ciot'] ?? null)) {
             $payload['new_ciot']['line'] = $payload['line'] ?? CiotLineEnum::VehicleRemoval->value;
             $payload['new_ciot']['distance_km'] = PtbrNumeric::normalize($payload['new_ciot']['distance_km'] ?? null) ?? '0';
@@ -384,6 +388,10 @@ class MdfeController extends Controller
             : null;
 
         $payload = $request->all();
+
+        if (is_array($payload['general_cargo'] ?? null) && filled($payload['general_cargo']['weight_kg'] ?? null)) {
+            $payload['general_cargo']['weight_kg'] = PtbrNumeric::normalize($payload['general_cargo']['weight_kg']) ?? $payload['general_cargo']['weight_kg'];
+        }
 
         if (($payload['ciot_mode'] ?? null) === 'new' && is_array($payload['new_ciot'] ?? null)) {
             $payload['new_ciot']['line'] = $payload['line'] ?? CiotLineEnum::VehicleRemoval->value;

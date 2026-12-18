@@ -29,11 +29,21 @@ export function parsePtbrNumber(raw: string | number | null | undefined): number
     if (typeof raw === 'number') {
         return Number.isFinite(raw) ? raw : 0;
     }
-    const cleaned = String(raw ?? '')
-        .replace(/\./g, '')
-        .replace(',', '.')
-        .replace(/[^\d.-]/g, '');
-    const parsed = Number.parseFloat(cleaned);
+    const stripped = String(raw ?? '').replace(/[^\d.,-]/g, '');
+    if (!stripped) {
+        return 0;
+    }
+
+    let normalized: string;
+    if (stripped.includes(',')) {
+        normalized = stripped.replace(/\./g, '').replace(',', '.');
+    } else if (/^-?\d+\.\d{1,2}$/.test(stripped)) {
+        normalized = stripped;
+    } else {
+        normalized = stripped.replace(/\./g, '');
+    }
+
+    const parsed = Number.parseFloat(normalized);
     return Number.isFinite(parsed) ? parsed : 0;
 }
 
