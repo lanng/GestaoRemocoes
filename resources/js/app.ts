@@ -1,8 +1,18 @@
 import './bootstrap';
 import { createApp, h, type DefineComponent } from 'vue';
-import { createInertiaApp } from '@inertiajs/vue3';
+import { createInertiaApp, router } from '@inertiajs/vue3';
 
 const appName = 'Grupo TEM';
+
+router.on('navigate', (event) => {
+    const token = (event.detail.page.props as { csrf_token?: string }).csrf_token;
+    if (token) {
+        const meta = document.querySelector('meta[name="csrf-token"]');
+        if (meta) {
+            meta.setAttribute('content', token);
+        }
+    }
+});
 
 createInertiaApp({
     title: (title) => (title ? `${title} · ${appName}` : appName),
