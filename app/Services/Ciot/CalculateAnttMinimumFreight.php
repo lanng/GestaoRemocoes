@@ -6,6 +6,7 @@ use App\Enums\AnttCargoTypeEnum;
 use App\Enums\AnttFreightTableCodeEnum;
 use App\Models\AnttFreightCoefficient;
 use App\Models\AnttFreightTable;
+use Database\Seeders\AnttFreightTableSeeder;
 use DomainException;
 use Illuminate\Support\Facades\Http;
 use Throwable;
@@ -59,6 +60,11 @@ class CalculateAnttMinimumFreight
 
         $tableCode = AnttFreightTableCodeEnum::resolve($composicao, $altoDesempenho);
         $activeTable = AnttFreightTable::active();
+
+        if ($activeTable === null) {
+            app(AnttFreightTableSeeder::class)->run();
+            $activeTable = AnttFreightTable::active();
+        }
 
         if ($allowLiveLookup && (bool) config('ciot.antt_calculator.live_enabled', true)) {
             $live = $this->tryLiveLookup($distanceKm, $axles, $cargoType, $composicao, $altoDesempenho, $retornoVazio);

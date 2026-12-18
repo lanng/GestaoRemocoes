@@ -67,4 +67,22 @@ class AnttFreightCalculatorEndpointTest extends TestCase
     {
         $this->postJson(route('app.api.antt.calculate'), [])->assertUnauthorized();
     }
+
+    public function test_auto_seeds_active_antt_table_when_database_is_empty(): void
+    {
+        \App\Models\AnttFreightTable::query()->delete();
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->postJson(route('app.api.antt.calculate'), [
+            'distance_km' => 326,
+            'axles' => 4,
+            'cargo_type' => '08',
+            'composicao' => false,
+            'alto_desempenho' => true,
+            'retorno_vazio' => true,
+        ])->assertOk()
+            ->assertJsonPath('table_code', 'D');
+
+        $this->assertDatabaseHas('antt_freight_tables', ['is_active' => true]);
+    }
 }
