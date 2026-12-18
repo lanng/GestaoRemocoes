@@ -63,6 +63,10 @@ class CompanyResource extends Resource
                             'regex' => 'Informe a IE numérica com até 14 dígitos, ISENTO ou deixe o campo vazio.',
                             'not_in' => 'Informe ISENTO para contribuinte isento ou deixe vazio para não contribuinte; 0 e 1 não são inscrições estaduais.',
                         ]),
+                    Forms\Components\Toggle::make('is_copart_yard')
+                        ->label('Pátio Copart')
+                        ->helperText('Quando marcado, aparece nas opções de contratante/destinatário de CIOT gerado a partir de lotes.')
+                        ->default(false),
                 ]),
             Forms\Components\Section::make('Endereço')
                 ->columns(2)
