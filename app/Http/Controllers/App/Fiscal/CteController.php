@@ -21,6 +21,7 @@ use App\Services\Cte\UpdateGeneralCargoCteDraft;
 use App\Services\Dfe\CancelCteDocument;
 use App\Services\Dfe\DownloadFiscalDocumentArchive;
 use App\Services\Dfe\GenerateDactePdf;
+use App\Support\PtbrNumeric;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -180,6 +181,22 @@ class CteController extends Controller
         ]);
 
         try {
+            $validated['cargo']['value'] = PtbrNumeric::normalize($validated['cargo']['value'] ?? null) ?? $validated['cargo']['value'];
+            $validated['freight']['total'] = PtbrNumeric::normalize($validated['freight']['total'] ?? null) ?? $validated['freight']['total'];
+            $validated['freight']['receivable'] = PtbrNumeric::normalize($validated['freight']['receivable'] ?? null) ?? $validated['freight']['receivable'];
+
+            foreach ($validated['cargo']['measurements'] ?? [] as $idx => $measurement) {
+                if (isset($measurement['quantity'])) {
+                    $validated['cargo']['measurements'][$idx]['quantity'] = PtbrNumeric::normalize($measurement['quantity']) ?? $measurement['quantity'];
+                }
+            }
+
+            foreach ($validated['freight']['components'] ?? [] as $idx => $component) {
+                if (isset($component['value'])) {
+                    $validated['freight']['components'][$idx]['value'] = PtbrNumeric::normalize($component['value']) ?? $component['value'];
+                }
+            }
+
             $document = $creator->handle($validated);
 
             return redirect()->route('app.fiscal.cte.show', $document)
@@ -253,9 +270,11 @@ class CteController extends Controller
                 ];
             }
 
+            $normalizedFreight = PtbrNumeric::normalize($request->input('freight_value')) ?? (string) $request->input('freight_value');
+
             $document = $creator->handle(
                 files: $filesPayload,
-                freightValue: (string) $request->input('freight_value'),
+                freightValue: $normalizedFreight,
                 operator: $request->user(),
                 deliveryDate: (string) $request->input('delivery_date'),
             );
