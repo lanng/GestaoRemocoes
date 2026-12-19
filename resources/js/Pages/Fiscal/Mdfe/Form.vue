@@ -488,7 +488,7 @@ function submit(saveAndRetry = false): void {
                         <label class="text-[11px] font-semibold">Motorista do MDF-e <span class="text-[var(--accent)]">*</span></label>
                         <select v-model.number="form.driver_id" class="va-input">
                             <option v-for="d in lineDrivers" :key="d.id" :value="d.id">
-                                {{ d.name }} ({{ d.cpf_masked }}){{ d.is_default ? ' · Padrão' : '' }}
+                                {{ d.name }}
                             </option>
                         </select>
                     </div>
@@ -902,7 +902,7 @@ function submit(saveAndRetry = false): void {
                                 <label class="text-[11px] font-semibold">Motorista do MDF-e <span class="text-[var(--accent)]">*</span></label>
                                 <select v-model.number="form.driver_id" class="va-input">
                                     <option v-for="d in lineDrivers" :key="d.id" :value="d.id">
-                                        {{ d.name }} ({{ d.cpf_masked }}){{ d.is_default ? ' · Padrão' : '' }}
+                                        {{ d.name }}
                                     </option>
                                 </select>
                             </div>
