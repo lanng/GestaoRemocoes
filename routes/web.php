@@ -31,7 +31,7 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/microsoft/graph/callback', [MicrosoftGraphAuthorizationController::class, 'callback']);
 
     Route::prefix('app')->name('app.')->group(function (): void {
-        Route::get('/', fn () => redirect()->route('app.fiscal.mdfe.index'))->name('home');
+        Route::get('/', fn () => redirect()->route('app.operations.registers.index'))->name('home');
 
         Route::prefix('api')->name('api.')->group(function (): void {
             Route::get('/antt-freight/bootstrap', [FiscalUtilityController::class, 'anttBootstrap'])->name('antt.bootstrap');

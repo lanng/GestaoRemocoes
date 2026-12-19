@@ -34,7 +34,7 @@ class MdfePagesTest extends TestCase
 
         $this->actingAs($user)
             ->get(route('app.home'))
-            ->assertRedirect(route('app.fiscal.mdfe.index'));
+            ->assertRedirect(route('app.operations.registers.index'));
 
         $this->actingAs($user)
             ->get(route('app.fiscal.mdfe.index'))
