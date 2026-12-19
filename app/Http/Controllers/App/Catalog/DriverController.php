@@ -34,10 +34,10 @@ class DriverController extends Controller
             $digits = preg_replace('/\D/', '', $search) ?? '';
 
             $query->where(function ($builder) use ($search, $digits): void {
-                $builder->where('name', 'like', "%{$search}%");
+                $builder->whereLike('name', "%{$search}%", caseSensitive: false);
 
                 if ($digits !== '') {
-                    $builder->orWhere('cpf', 'like', "%{$digits}%");
+                    $builder->orWhereLike('cpf', "%{$digits}%", caseSensitive: false);
                 }
             });
         }

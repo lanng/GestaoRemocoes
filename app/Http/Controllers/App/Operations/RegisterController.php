@@ -205,14 +205,14 @@ class RegisterController extends Controller
                 });
             } else {
                 $query->where(function (Builder $builder) use ($search): void {
-                    $builder->where('vehicle_plate', 'like', "%{$search}%")
-                        ->orWhere('vehicle_model', 'like', "%{$search}%")
-                        ->orWhere('origin_city', 'like', "%{$search}%")
-                        ->orWhere('destination_city', 'like', "%{$search}%")
-                        ->orWhere('vehicle_id', 'like', "%{$search}%")
-                        ->orWhere('insurance', 'like', "%{$search}%")
-                        ->orWhere('tow_yard', 'like', "%{$search}%")
-                        ->orWhereHas('cteDocuments', fn (Builder $q): Builder => $q->where('cte_number', 'like', "%{$search}%"));
+                    $builder->whereLike('vehicle_plate', "%{$search}%", caseSensitive: false)
+                        ->orWhereLike('vehicle_model', "%{$search}%", caseSensitive: false)
+                        ->orWhereLike('origin_city', "%{$search}%", caseSensitive: false)
+                        ->orWhereLike('destination_city', "%{$search}%", caseSensitive: false)
+                        ->orWhereLike('vehicle_id', "%{$search}%", caseSensitive: false)
+                        ->orWhereLike('insurance', "%{$search}%", caseSensitive: false)
+                        ->orWhereLike('tow_yard', "%{$search}%", caseSensitive: false)
+                        ->orWhereHas('cteDocuments', fn (Builder $q): Builder => $q->whereLike('cte_number', "%{$search}%", caseSensitive: false));
                 });
             }
         }

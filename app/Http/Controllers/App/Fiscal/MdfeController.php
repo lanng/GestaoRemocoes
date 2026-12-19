@@ -81,8 +81,8 @@ class MdfeController extends Controller
 
         if ($search !== '') {
             $query->where(function ($builder) use ($search): void {
-                $builder->where('mdfe_number', 'like', "%{$search}%")
-                    ->orWhere('access_key', 'like', "%{$search}%");
+                $builder->whereLike('mdfe_number', "%{$search}%", caseSensitive: false)
+                    ->orWhereLike('access_key', "%{$search}%", caseSensitive: false);
             });
         }
 

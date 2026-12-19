@@ -32,12 +32,12 @@ class CompanyController extends Controller
             $digits = preg_replace('/\D/', '', $search) ?? '';
 
             $query->where(function ($builder) use ($search, $digits): void {
-                $builder->where('name', 'like', "%{$search}%")
-                    ->orWhere('city', 'like', "%{$search}%")
-                    ->orWhere('state', 'like', "%{$search}%");
+                $builder->whereLike('name', "%{$search}%", caseSensitive: false)
+                    ->orWhereLike('city', "%{$search}%", caseSensitive: false)
+                    ->orWhereLike('state', "%{$search}%", caseSensitive: false);
 
                 if ($digits !== '') {
-                    $builder->orWhere('cnpj', 'like', "%{$digits}%");
+                    $builder->orWhereLike('cnpj', "%{$digits}%", caseSensitive: false);
                 }
             });
         }

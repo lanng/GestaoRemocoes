@@ -44,8 +44,10 @@ class CteBatchController extends Controller
 
         if ($search !== '') {
             $query->where(function ($builder) use ($search): void {
-                $builder->where('id', 'like', "%{$search}%")
-                    ->orWhereHas('creator', fn ($u) => $u->where('name', 'like', "%{$search}%"));
+                $builder->whereHas('creator', fn ($u) => $u->whereLike('name', "%{$search}%", caseSensitive: false));
+                if (ctype_digit($search)) {
+                    $builder->orWhere('id', (int) $search);
+                }
             });
         }
 
@@ -333,9 +335,9 @@ class CteBatchController extends Controller
             ->whereDoesntHave('cteDocuments.batch', fn (Builder $query): Builder => $query->whereKey($cteEmissionBatch->id))
             ->when($search !== '', function (Builder $query) use ($search): void {
                 $query->where(function (Builder $nested) use ($search): void {
-                    $nested->where('vehicle_plate', 'like', "%{$search}%")
-                        ->orWhere('vehicle_id', 'like', "%{$search}%")
-                        ->orWhere('vehicle_model', 'like', "%{$search}%");
+                    $nested->whereLike('vehicle_plate', "%{$search}%", caseSensitive: false)
+                        ->orWhereLike('vehicle_id', "%{$search}%", caseSensitive: false)
+                        ->orWhereLike('vehicle_model', "%{$search}%", caseSensitive: false);
 
                     if (ctype_digit($search)) {
                         $nested->orWhereKey((int) $search);

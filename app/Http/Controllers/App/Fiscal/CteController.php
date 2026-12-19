@@ -73,9 +73,9 @@ class CteController extends Controller
 
         if ($search !== '') {
             $query->where(function ($builder) use ($search): void {
-                $builder->where('cte_number', 'like', "%{$search}%")
-                    ->orWhere('access_key', 'like', "%{$search}%")
-                    ->orWhereHas('register', fn ($r) => $r->where('vehicle_plate', 'like', "%{$search}%"));
+                $builder->whereLike('cte_number', "%{$search}%", caseSensitive: false)
+                    ->orWhereLike('access_key', "%{$search}%", caseSensitive: false)
+                    ->orWhereHas('register', fn ($r) => $r->whereLike('vehicle_plate', "%{$search}%", caseSensitive: false));
             });
         }
 

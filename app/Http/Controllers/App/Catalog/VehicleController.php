@@ -29,10 +29,10 @@ class VehicleController extends Controller
 
         if ($search !== '') {
             $query->where(function ($builder) use ($search): void {
-                $builder->where('plate', 'like', "%{$search}%")
-                    ->orWhere('rntrc', 'like', "%{$search}%")
-                    ->orWhere('renavam', 'like', "%{$search}%")
-                    ->orWhere('description', 'like', "%{$search}%");
+                $builder->whereLike('plate', "%{$search}%", caseSensitive: false)
+                    ->orWhereLike('rntrc', "%{$search}%", caseSensitive: false)
+                    ->orWhereLike('renavam', "%{$search}%", caseSensitive: false)
+                    ->orWhereLike('description', "%{$search}%", caseSensitive: false);
             });
         }
 

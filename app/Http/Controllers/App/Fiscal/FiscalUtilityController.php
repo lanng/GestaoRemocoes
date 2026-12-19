@@ -69,8 +69,8 @@ class FiscalUtilityController extends Controller
         $cities = City::query()
             ->when($query !== '', function ($builder) use ($query): void {
                 $builder->where(function ($nested) use ($query): void {
-                    $nested->where('name', 'like', "%{$query}%")
-                        ->orWhere('ibge_code', 'like', "%{$query}%");
+                    $nested->whereLike('name', "%{$query}%", caseSensitive: false)
+                        ->orWhereLike('ibge_code', "%{$query}%", caseSensitive: false);
                 });
             })
             ->orderBy('name')

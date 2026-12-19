@@ -56,10 +56,10 @@ class IntegrationInboxController extends Controller
 
         if ($search !== '') {
             $query->where(function (Builder $q) use ($search): void {
-                $q->where('extracted_vehicle_id', 'like', "%{$search}%")
-                    ->orWhere('extracted_vehicle_plate', 'like', "%{$search}%")
-                    ->orWhere('sender', 'like', "%{$search}%")
-                    ->orWhere('subject', 'like', "%{$search}%");
+                $q->whereLike('extracted_vehicle_id', "%{$search}%", caseSensitive: false)
+                    ->orWhereLike('extracted_vehicle_plate', "%{$search}%", caseSensitive: false)
+                    ->orWhereLike('sender', "%{$search}%", caseSensitive: false)
+                    ->orWhereLike('subject', "%{$search}%", caseSensitive: false);
             });
         }
 

@@ -29,9 +29,9 @@ class ActivityLogController extends Controller
 
         if ($search !== '') {
             $query->where(function (Builder $builder) use ($search): void {
-                $builder->where('description', 'like', "%{$search}%")
-                    ->orWhere('log_name', 'like', "%{$search}%")
-                    ->orWhere('subject_type', 'like', "%{$search}%");
+                $builder->whereLike('description', "%{$search}%", caseSensitive: false)
+                    ->orWhereLike('log_name', "%{$search}%", caseSensitive: false)
+                    ->orWhereLike('subject_type', "%{$search}%", caseSensitive: false);
             });
         }
 

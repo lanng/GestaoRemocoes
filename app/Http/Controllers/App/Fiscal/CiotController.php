@@ -60,9 +60,9 @@ class CiotController extends Controller
 
         if ($search !== '') {
             $query->where(function ($builder) use ($search): void {
-                $builder->where('ciot_number', 'like', "%{$search}%")
-                    ->orWhere('payer_name', 'like', "%{$search}%")
-                    ->orWhere('delivery_payer_name', 'like', "%{$search}%");
+                $builder->whereLike('ciot_number', "%{$search}%", caseSensitive: false)
+                    ->orWhereLike('payer_name', "%{$search}%", caseSensitive: false)
+                    ->orWhereLike('delivery_payer_name', "%{$search}%", caseSensitive: false);
             });
         }
 
