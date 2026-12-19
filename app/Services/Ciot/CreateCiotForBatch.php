@@ -164,6 +164,7 @@ class CreateCiotForBatch
             }
 
             $data['public_id'] = (string) Str::uuid();
+            $data['status'] = CiotStatusEnum::DRAFT->value;
             $data['cte_emission_batch_id'] = $lockedBatch?->id;
             $data = CiotResource::transformFormData($data);
 

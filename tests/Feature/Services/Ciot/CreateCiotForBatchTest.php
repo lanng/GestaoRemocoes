@@ -124,12 +124,14 @@ class CreateCiotForBatchTest extends TestCase
             ],
         ]);
         $data = $this->formData($payer, $tractor);
+        unset($data['status']);
         $data['line'] = CiotLineEnum::GeneralCargo->value;
         $data['cargo_weight_kg'] = '1234.56';
         $data['freight_value'] = '750.00';
 
         $ciot = app(CreateCiotForBatch::class)->handleForDocuments(collect([$document]), $data);
 
+        $this->assertSame(CiotStatusEnum::DRAFT, $ciot->status);
         $this->assertSame(CiotLineEnum::GeneralCargo, $ciot->line);
         $this->assertSame('1234.56', $ciot->cargo_weight_kg);
         $this->assertSame(75000, $ciot->freight_value_cents);
