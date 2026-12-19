@@ -7,6 +7,7 @@ import ConfirmModal from '@/Components/ConfirmModal.vue';
 import KpiCard from '@/Components/KpiCard.vue';
 import PaginationBar from '@/Components/PaginationBar.vue';
 import StatusPill from '@/Components/StatusPill.vue';
+import { useDebouncedSearch } from '@/lib/useDebouncedSearch';
 import type { Paginated } from '@/types/fiscal';
 
 interface DriverRow {
@@ -30,6 +31,7 @@ const deleteTarget = ref<DriverRow | null>(null);
 const busy = ref(false);
 
 function applyFilters(overrides: Partial<typeof props.filters> = {}): void {
+    cancelSearch();
     router.get(
         '/app/cadastros/motoristas',
         {
@@ -39,6 +41,8 @@ function applyFilters(overrides: Partial<typeof props.filters> = {}): void {
         { preserveState: true, preserveScroll: true, replace: true },
     );
 }
+
+const { cancel: cancelSearch } = useDebouncedSearch(search, () => applyFilters());
 
 function submitDelete(): void {
     if (!deleteTarget.value) {

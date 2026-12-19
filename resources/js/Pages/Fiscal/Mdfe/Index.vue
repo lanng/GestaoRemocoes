@@ -7,6 +7,7 @@ import ConfirmModal from '@/Components/ConfirmModal.vue';
 import KpiCard from '@/Components/KpiCard.vue';
 import PaginationBar from '@/Components/PaginationBar.vue';
 import StatusPill from '@/Components/StatusPill.vue';
+import { useDebouncedSearch } from '@/lib/useDebouncedSearch';
 import type { Paginated, PillTone } from '@/types/fiscal';
 
 interface MdfeRow {
@@ -83,6 +84,7 @@ function submitResumeCiot(): void {
 }
 
 function applyFilters(overrides: Partial<typeof props.filters> = {}): void {
+    cancelSearch();
     router.get(
         '/app/emissoes/mdfe',
         {
@@ -93,6 +95,8 @@ function applyFilters(overrides: Partial<typeof props.filters> = {}): void {
         { preserveState: true, preserveScroll: true, replace: true },
     );
 }
+
+const { cancel: cancelSearch } = useDebouncedSearch(search, () => applyFilters());
 
 const chips: Array<{ key: string; label: string; count?: number }> = [
     { key: 'all', label: 'Todos', count: props.kpis.total },

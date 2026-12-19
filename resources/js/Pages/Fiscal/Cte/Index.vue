@@ -8,6 +8,7 @@ import KpiCard from '@/Components/KpiCard.vue';
 import PaginationBar from '@/Components/PaginationBar.vue';
 import StatusPill from '@/Components/StatusPill.vue';
 import { formatBRL } from '@/lib/format';
+import { useDebouncedSearch } from '@/lib/useDebouncedSearch';
 import type { Paginated, PillTone } from '@/types/fiscal';
 
 interface CteRow {
@@ -47,6 +48,7 @@ const endDate = ref(props.default_period.end);
 const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
 
 function applyFilters(overrides: Partial<typeof props.filters> = {}): void {
+    cancelSearch();
     router.get(
         '/app/emissoes/cte',
         {
@@ -58,6 +60,8 @@ function applyFilters(overrides: Partial<typeof props.filters> = {}): void {
         { preserveState: true, preserveScroll: true, replace: true },
     );
 }
+
+const { cancel: cancelSearch } = useDebouncedSearch(search, () => applyFilters());
 
 const chips: Array<{ key: string; label: string; count?: number }> = [
     { key: 'all', label: 'Todos', count: props.kpis.total },

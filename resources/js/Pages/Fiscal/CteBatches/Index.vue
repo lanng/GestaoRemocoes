@@ -6,6 +6,7 @@ import AppShell from '@/Layouts/AppShell.vue';
 import KpiCard from '@/Components/KpiCard.vue';
 import PaginationBar from '@/Components/PaginationBar.vue';
 import StatusPill from '@/Components/StatusPill.vue';
+import { useDebouncedSearch } from '@/lib/useDebouncedSearch';
 import type { Paginated, PillTone } from '@/types/fiscal';
 
 interface BatchRow {
@@ -33,12 +34,15 @@ const props = defineProps<{
 const search = ref(props.filters.search);
 
 function applyFilters(chip = props.filters.chip): void {
+    cancelSearch();
     router.get(
         '/app/emissoes/lotes-cte',
         { chip, search: search.value },
         { preserveState: true, preserveScroll: true, replace: true },
     );
 }
+
+const { cancel: cancelSearch } = useDebouncedSearch(search, () => applyFilters());
 
 const chips: Array<{ key: string; label: string; count?: number }> = [
     { key: 'all', label: 'Todos', count: props.kpis.total },

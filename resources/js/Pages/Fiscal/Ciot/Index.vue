@@ -8,6 +8,7 @@ import KpiCard from '@/Components/KpiCard.vue';
 import PaginationBar from '@/Components/PaginationBar.vue';
 import StatusPill from '@/Components/StatusPill.vue';
 import { formatBRLFromCents } from '@/lib/format';
+import { useDebouncedSearch } from '@/lib/useDebouncedSearch';
 import type { Paginated, PillTone } from '@/types/fiscal';
 
 interface CiotRow {
@@ -61,6 +62,7 @@ const status = ref(props.filters.status);
 const line = ref(props.filters.line);
 
 function applyFilters(overrides: Partial<typeof props.filters> = {}): void {
+    cancelSearch();
     router.get(
         '/app/emissoes/ciot',
         {
@@ -72,6 +74,8 @@ function applyFilters(overrides: Partial<typeof props.filters> = {}): void {
         { preserveState: true, preserveScroll: true, replace: true },
     );
 }
+
+const { cancel: cancelSearch } = useDebouncedSearch(search, () => applyFilters());
 
 const cancelTarget = ref<CiotRow | null>(null);
 const cancelReason = ref('');

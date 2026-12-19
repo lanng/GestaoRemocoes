@@ -9,6 +9,7 @@ import SearchSelect, { type SearchSelectOption } from '@/Components/SearchSelect
 import StatusPill from '@/Components/StatusPill.vue';
 import { formatBRL, formatBRLFromCents } from '@/lib/format';
 import { copyRegistersAsImage, type RegisterImageRow } from '@/lib/registersImage';
+import { useDebouncedSearch } from '@/lib/useDebouncedSearch';
 import type { PillTone } from '@/types/fiscal';
 
 interface RegisterDetail {
@@ -182,6 +183,7 @@ async function openAddRegistersModal(): Promise<void> {
 }
 
 async function fetchEligibleRegisters(): Promise<void> {
+    cancelEligibleSearch();
     loadingEligible.value = true;
     try {
         const { data } = await axios.get(`/app/emissoes/lotes-cte/${props.batch.id}/registros-elegiveis`, {
@@ -194,6 +196,12 @@ async function fetchEligibleRegisters(): Promise<void> {
         loadingEligible.value = false;
     }
 }
+
+const { cancel: cancelEligibleSearch } = useDebouncedSearch(addRegistersSearch, () => {
+    if (showAddRegistersModal.value) {
+        void fetchEligibleRegisters();
+    }
+});
 
 function toggleEligibleRegister(id: number): void {
     const idx = selectedRegisterIds.value.indexOf(id);

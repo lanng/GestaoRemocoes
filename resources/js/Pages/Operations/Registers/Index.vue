@@ -23,6 +23,7 @@ import {
 } from 'lucide-vue-next';
 import AppShell from '@/Layouts/AppShell.vue';
 import ConfirmModal from '@/Components/ConfirmModal.vue';
+import { useDebouncedSearch } from '@/lib/useDebouncedSearch';
 import KpiCard from '@/Components/KpiCard.vue';
 import PaginationBar from '@/Components/PaginationBar.vue';
 import StatusPill from '@/Components/StatusPill.vue';
@@ -297,6 +298,7 @@ function buildQuery(overrides: Partial<FiltersState> = {}): Record<string, strin
 }
 
 function applyFilters(overrides: Partial<FiltersState> = {}, closeMenu = false): void {
+    cancelSearch();
     selectedIds.value = [];
     if (closeMenu) {
         openPopover.value = null;
@@ -307,6 +309,8 @@ function applyFilters(overrides: Partial<FiltersState> = {}, closeMenu = false):
         replace: true,
     });
 }
+
+const { cancel: cancelSearch } = useDebouncedSearch(search, () => applyFilters());
 
 function clearAllFilters(): void {
     search.value = '';

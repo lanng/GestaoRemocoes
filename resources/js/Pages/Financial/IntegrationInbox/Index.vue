@@ -6,6 +6,7 @@ import AppShell from '@/Layouts/AppShell.vue';
 import KpiCard from '@/Components/KpiCard.vue';
 import PaginationBar from '@/Components/PaginationBar.vue';
 import StatusPill from '@/Components/StatusPill.vue';
+import { useDebouncedSearch } from '@/lib/useDebouncedSearch';
 import type { Paginated, PillTone } from '@/types/fiscal';
 
 interface InboxRow {
@@ -45,6 +46,7 @@ const statusChips: Array<{ key: string; label: string; count?: number }> = [
 ];
 
 function applyFilters(overrides: Partial<typeof props.filters> = {}): void {
+    cancelSearch();
     router.get(
         '/app/financeiro/integracoes',
         {
@@ -56,6 +58,8 @@ function applyFilters(overrides: Partial<typeof props.filters> = {}): void {
         { preserveState: true, preserveScroll: true, replace: true },
     );
 }
+
+const { cancel: cancelSearch } = useDebouncedSearch(search, () => applyFilters());
 </script>
 
 <template>

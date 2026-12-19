@@ -4,6 +4,7 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import { ChevronRight, History, Search } from 'lucide-vue-next';
 import AppShell from '@/Layouts/AppShell.vue';
 import PaginationBar from '@/Components/PaginationBar.vue';
+import { useDebouncedSearch } from '@/lib/useDebouncedSearch';
 import type { Paginated } from '@/types/fiscal';
 
 interface ActivityRow {
@@ -26,6 +27,7 @@ const search = ref(props.filters.search);
 const logName = ref(props.filters.log_name);
 
 function applyFilters(): void {
+    cancelSearch();
     router.get(
         '/app/sistema/auditoria',
         {
@@ -35,6 +37,8 @@ function applyFilters(): void {
         { preserveState: true, preserveScroll: true, replace: true },
     );
 }
+
+const { cancel: cancelSearch } = useDebouncedSearch(search, () => applyFilters());
 </script>
 
 <template>

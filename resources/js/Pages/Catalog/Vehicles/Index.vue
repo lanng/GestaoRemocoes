@@ -6,6 +6,7 @@ import AppShell from '@/Layouts/AppShell.vue';
 import KpiCard from '@/Components/KpiCard.vue';
 import PaginationBar from '@/Components/PaginationBar.vue';
 import StatusPill from '@/Components/StatusPill.vue';
+import { useDebouncedSearch } from '@/lib/useDebouncedSearch';
 import type { Paginated } from '@/types/fiscal';
 
 interface VehicleRow {
@@ -34,6 +35,7 @@ const props = defineProps<{
 const search = ref(props.filters.search);
 
 function applyFilters(overrides: Partial<typeof props.filters> = {}): void {
+    cancelSearch();
     router.get(
         '/app/cadastros/frota',
         {
@@ -43,6 +45,8 @@ function applyFilters(overrides: Partial<typeof props.filters> = {}): void {
         { preserveState: true, preserveScroll: true, replace: true },
     );
 }
+
+const { cancel: cancelSearch } = useDebouncedSearch(search, () => applyFilters());
 
 const chips: Array<{ key: string; label: string; count: number }> = [
     { key: 'all', label: 'Todos', count: props.kpis.total },
