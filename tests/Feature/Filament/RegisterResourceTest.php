@@ -10,6 +10,7 @@ use App\Filament\Resources\RegisterResource;
 use App\Filament\Resources\RegisterResource\Pages\CreateRegister;
 use App\Filament\Resources\RegisterResource\Pages\ListRegisters;
 use App\Filament\Resources\RegisterResource\Pages\ViewRegister;
+use App\Http\Middleware\RedirectAdminToNewUi;
 use App\Models\CteDocument;
 use App\Models\CteEmissionBatch;
 use App\Models\IntegrationInboxItem;
@@ -40,6 +41,7 @@ class RegisterResourceTest extends TestCase
         /** @var User $user */
         $user = User::factory()->create();
         $this->actingAs($user);
+        $this->withSession([RedirectAdminToNewUi::SESSION_KEY => true]);
     }
 
     public function test_register_list_displays_operational_fields_as_spreadsheet_columns(): void

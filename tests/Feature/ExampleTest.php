@@ -10,12 +10,12 @@ class ExampleTest extends TestCase
     /**
      * A basic test example.
      */
-    public function test_the_application_redirects_to_the_admin_panel(): void
+    public function test_the_application_redirects_to_the_new_ui(): void
     {
         $response = $this->get('/');
 
         $response
-            ->assertRedirect('/admin')
+            ->assertRedirect('/app')
             ->assertStatus(302);
     }
 }

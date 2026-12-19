@@ -387,7 +387,7 @@ const systemNavItems = [
 
             <div class="mt-auto flex flex-col gap-2 border-t border-[var(--line)] pt-3">
                 <a
-                    href="/admin"
+                    href="/admin?legacy=1"
                     :title="sidebarCollapsed ? 'Painel Filament' : undefined"
                     class="flex w-full items-center gap-2 rounded-[7px] py-1.5 text-[11px] font-medium text-[var(--muted)] no-underline transition-colors hover:bg-[var(--bg)] hover:text-[var(--text)]"
                     :class="sidebarCollapsed ? 'justify-between px-2.5 lg:justify-center lg:px-0' : 'justify-between px-2.5'"

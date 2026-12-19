@@ -18,7 +18,7 @@ use App\Http\Controllers\MicrosoftGraphAuthorizationController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
-    return redirect('/admin');
+    return redirect('/app');
 });
 
 Route::middleware('guest')->prefix('app')->name('app.')->group(function (): void {

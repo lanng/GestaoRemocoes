@@ -37,6 +37,16 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        if (
+            $request->isMethod('GET')
+            && $request->is('app', 'app/*')
+            && ! $request->is('app/api/*')
+            && $request->hasSession()
+            && $request->session()->has(RedirectAdminToNewUi::SESSION_KEY)
+        ) {
+            $request->session()->forget(RedirectAdminToNewUi::SESSION_KEY);
+        }
+
         $user = $request->user();
         $tpAmb = (string) config('dfe.tp_amb', '2');
 
