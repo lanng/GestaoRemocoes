@@ -43,4 +43,52 @@ class ChecklistEmailParserTest extends TestCase
         $this->assertFalse($result['valid']);
         $this->assertSame('untrusted_sender', $result['reason']);
     }
+
+    public function test_it_extracts_vehicle_id_and_plate_from_new_copart_checklist_layout(): void
+    {
+        $result = (new ChecklistEmailParser)->parse([
+            'sender' => 'remocao@copart.com.br',
+            'subject' => 'Checklist digital - 1206838',
+            'body' => <<<'TEXT'
+Checklist Digital - Cod. 1206838
+Prezado (a)
+Segue anexo a checklist digital do veículo abaixo:
+Código:
+1206838
+Placa:
+CNZ8G85
+Comitente:
+ALLIANZ SEGUROS S/A
+TEXT,
+        ]);
+
+        $this->assertTrue($result['valid']);
+        $this->assertSame('1206838', $result['vehicle_id']);
+        $this->assertSame('CNZ8G85', $result['vehicle_plate']);
+    }
+
+    public function test_it_extracts_vehicle_id_and_plate_from_new_copart_html_table_and_cod_subject(): void
+    {
+        $result = (new ChecklistEmailParser)->parse([
+            'sender' => 'remocao@copart.com.br',
+            'subject' => 'Checklist Digital - Cod. 1206838',
+            'body' => '<table><tr><td>C&oacute;digo:</td><td>1206838</td></tr><tr><td>Placa:</td><td>CNZ-8G85</td></tr><tr><td>Comitente:</td><td>ALLIANZ SEGUROS S/A</td></tr></table>',
+        ]);
+
+        $this->assertTrue($result['valid']);
+        $this->assertSame('1206838', $result['vehicle_id']);
+        $this->assertSame('CNZ8G85', $result['vehicle_plate']);
+    }
+
+    public function test_it_rejects_id_mismatch_in_new_copart_checklist_layout(): void
+    {
+        $result = (new ChecklistEmailParser)->parse([
+            'sender' => 'remocao@copart.com.br',
+            'subject' => 'Checklist digital - 1206838',
+            'body' => '<table><tr><td>Código:</td><td>9999999</td></tr><tr><td>Placa:</td><td>CNZ8G85</td></tr></table>',
+        ]);
+
+        $this->assertFalse($result['valid']);
+        $this->assertSame('vehicle_id_mismatch', $result['reason']);
+    }
 }
