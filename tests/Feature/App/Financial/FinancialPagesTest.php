@@ -192,4 +192,27 @@ class FinancialPagesTest extends TestCase
                 ->where('item.id', $item->id)
             );
     }
+
+    public function test_pending_checklist_item_can_be_dismissed_without_deleting_external_id(): void
+    {
+        $user = User::factory()->create();
+
+        $item = IntegrationInboxItem::factory()->create([
+            'message_type' => 'checklist',
+            'status' => 'pending',
+            'failure_reason' => 'invalid_body',
+            'subject' => 'Checklist digital - 1181339',
+            'extracted_vehicle_id' => null,
+            'extracted_vehicle_plate' => null,
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('app.financial.integration-inbox.dismiss-checklist', $item))
+            ->assertRedirect();
+
+        $item->refresh();
+        $this->assertSame('processed', $item->status);
+        $this->assertNotNull($item->acknowledged_at);
+        $this->assertSame($user->id, $item->acknowledged_by);
+    }
 }

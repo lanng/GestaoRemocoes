@@ -150,6 +150,9 @@ class IntegrationInboxController extends Controller
                     'conciliate_checklist' => $integrationInboxItem->message_type === 'checklist'
                         && $integrationInboxItem->acknowledged_at === null
                         && ($integrationInboxItem->status === 'pending' || $integrationInboxItem->delivery_alert !== null),
+                    'dismiss_checklist' => $integrationInboxItem->message_type === 'checklist'
+                        && $integrationInboxItem->status === 'pending'
+                        && $integrationInboxItem->acknowledged_at === null,
                     'review_cte_error' => $integrationInboxItem->isCteError() && $integrationInboxItem->requiresAttention(),
                     'complete_removal' => $canCompleteRemoval,
                     'accept_removal' => $integrationInboxItem->isRemovalRequest()
@@ -175,6 +178,20 @@ class IntegrationInboxController extends Controller
         return response()->json([
             'items' => $this->buildRegisterOptions($integrationInboxItem, $search),
         ]);
+    }
+
+    public function dismissChecklist(
+        Request $request,
+        IntegrationInboxItem $integrationInboxItem,
+        AcknowledgeIntegrationAlert $acknowledger,
+    ): RedirectResponse {
+        try {
+            $acknowledger->handle($integrationInboxItem, $request->user());
+
+            return back()->with('success', 'Pendência descartada com sucesso.');
+        } catch (Throwable $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
     }
 
     public function conciliateChecklist(
@@ -400,6 +417,9 @@ class IntegrationInboxController extends Controller
             'occurrence' => $occurrence,
             'register_id' => $item->register_id,
             'requires_attention' => $item->requiresAttention(),
+            'can_dismiss_checklist' => $item->message_type === 'checklist'
+                && $item->status === 'pending'
+                && $item->acknowledged_at === null,
         ];
     }
 

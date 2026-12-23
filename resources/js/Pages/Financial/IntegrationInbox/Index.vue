@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { AlertTriangle, Check, ChevronRight, Clock, Inbox, Search } from 'lucide-vue-next';
+import { AlertTriangle, Check, ChevronRight, Clock, Inbox, Search, Trash2 } from 'lucide-vue-next';
 import AppShell from '@/Layouts/AppShell.vue';
+import ConfirmModal from '@/Components/ConfirmModal.vue';
 import KpiCard from '@/Components/KpiCard.vue';
 import PaginationBar from '@/Components/PaginationBar.vue';
 import StatusPill from '@/Components/StatusPill.vue';
@@ -24,6 +25,7 @@ interface InboxRow {
     occurrence: string | null;
     register_id: number | null;
     requires_attention: boolean;
+    can_dismiss_checklist: boolean;
 }
 
 const props = defineProps<{
@@ -35,6 +37,26 @@ const props = defineProps<{
 const search = ref(props.filters.search);
 const messageType = ref(props.filters.message_type);
 const alertFilter = ref(props.filters.alert);
+const dismissTarget = ref<InboxRow | null>(null);
+const busy = ref(false);
+
+function submitDismiss(): void {
+    if (!dismissTarget.value) {
+        return;
+    }
+    busy.value = true;
+    router.post(
+        `/app/financeiro/integracoes/${dismissTarget.value.id}/descartar-checklist`,
+        {},
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                busy.value = false;
+                dismissTarget.value = null;
+            },
+        },
+    );
+}
 
 const statusChips: Array<{ key: string; label: string; count?: number }> = [
     { key: '', label: 'Todos', count: props.kpis.total },
@@ -169,6 +191,16 @@ const { cancel: cancelSearch } = useDebouncedSearch(search, () => applyFilters()
                             <td class="mono px-3.5 py-3 text-[11px] text-[var(--muted)]">{{ row.received_at || '—' }}</td>
                             <td class="px-3.5 py-3" @click.stop>
                                 <div class="flex items-center justify-end gap-1.5">
+                                    <button
+                                        v-if="row.can_dismiss_checklist"
+                                        type="button"
+                                        class="va-btn va-btn-danger va-btn-sm"
+                                        title="Descartar pendência"
+                                        @click="dismissTarget = row"
+                                    >
+                                        <Trash2 class="h-3.5 w-3.5" />
+                                        <span>Descartar</span>
+                                    </button>
                                     <Link :href="`/app/financeiro/integracoes/${row.id}`" class="va-btn va-btn-sm no-underline">
                                         {{ row.requires_attention ? 'Revisar' : 'Abrir' }}
                                     </Link>
@@ -189,5 +221,17 @@ const { cancel: cancelSearch } = useDebouncedSearch(search, () => applyFilters()
 
             <PaginationBar :meta="props.items" item-label="integrações" />
         </div>
+
+        <ConfirmModal
+            :open="dismissTarget !== null"
+            eyebrow="Baixa de entrega"
+            :title="`Descartar pendência #${dismissTarget?.id ?? ''}?`"
+            subtitle="A pendência será encerrada sem alterar nenhum registro e este e-mail não voltará a ser importado nas próximas sincronizações."
+            confirm-label="Descartar pendência"
+            confirm-variant="danger"
+            :loading="busy"
+            @close="dismissTarget = null"
+            @confirm="submitDismiss"
+        />
     </AppShell>
 </template>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ArrowLeft, Check, ExternalLink, FileText, RefreshCw, X } from 'lucide-vue-next';
+import { ArrowLeft, Check, ExternalLink, FileText, RefreshCw, Trash2, X } from 'lucide-vue-next';
 import AppShell from '@/Layouts/AppShell.vue';
 import ConfirmModal from '@/Components/ConfirmModal.vue';
 import SearchSelect, { type SearchSelectOption } from '@/Components/SearchSelect.vue';
@@ -43,6 +43,7 @@ interface InboxDetail {
     removal_prefill: Record<string, string | number | null> | null;
     can: {
         conciliate_checklist: boolean;
+        dismiss_checklist: boolean;
         review_cte_error: boolean;
         complete_removal: boolean;
         accept_removal: boolean;
@@ -58,6 +59,7 @@ const props = defineProps<{
 
 const busy = ref(false);
 const showChecklistModal = ref(false);
+const showDismissChecklistModal = ref(false);
 const showCteErrorModal = ref(false);
 const showCompleteModal = ref(false);
 const showAcceptModal = ref(false);
@@ -136,6 +138,10 @@ function runPost(url: string, data: Record<string, unknown>, onClose: () => void
                 <button v-if="props.item.can.conciliate_checklist" type="button" class="va-btn va-btn-good" @click="showChecklistModal = true">
                     <Check class="h-3.5 w-3.5" />
                     <span>Conciliar</span>
+                </button>
+                <button v-if="props.item.can.dismiss_checklist" type="button" class="va-btn va-btn-danger" @click="showDismissChecklistModal = true">
+                    <Trash2 class="h-3.5 w-3.5" />
+                    <span>Descartar pendência</span>
                 </button>
                 <button v-if="props.item.can.review_cte_error" type="button" class="va-btn va-btn-warn" @click="showCteErrorModal = true">
                     Revisar erro no CT-e
@@ -267,6 +273,19 @@ function runPost(url: string, data: Record<string, unknown>, onClose: () => void
                 Confirme para registrar sua ciência desta baixa.
             </p>
         </ConfirmModal>
+
+        <!-- Dismiss Checklist Modal -->
+        <ConfirmModal
+            :open="showDismissChecklistModal"
+            eyebrow="Checklist digital"
+            :title="`Descartar pendência #${props.item.id}?`"
+            subtitle="A pendência será encerrada sem alterar nenhum registro (útil para e-mails duplicados ou de veículos já pagos/removidos). O e-mail não voltará a ser importado."
+            confirm-label="Descartar pendência"
+            confirm-variant="danger"
+            :loading="busy"
+            @close="showDismissChecklistModal = false"
+            @confirm="runPost(`/app/financeiro/integracoes/${props.item.id}/descartar-checklist`, {}, () => (showDismissChecklistModal = false))"
+        />
 
         <!-- Review CT-e Error Modal -->
         <ConfirmModal
