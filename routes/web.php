@@ -154,6 +154,7 @@ Route::middleware('auth')->group(function (): void {
 
             Route::get('/integracoes', [IntegrationInboxController::class, 'index'])->name('integration-inbox.index');
             Route::get('/integracoes/{integrationInboxItem}', [IntegrationInboxController::class, 'show'])->name('integration-inbox.show');
+            Route::get('/integracoes/{integrationInboxItem}/registros', [IntegrationInboxController::class, 'searchRegisters'])->name('integration-inbox.registers');
             Route::post('/integracoes/{integrationInboxItem}/conciliar-checklist', [IntegrationInboxController::class, 'conciliateChecklist'])->name('integration-inbox.conciliate');
             Route::post('/integracoes/{integrationInboxItem}/revisar-cte', [IntegrationInboxController::class, 'reviewCteError'])->name('integration-inbox.review-cte');
             Route::post('/integracoes/{integrationInboxItem}/importar-remocao', [IntegrationInboxController::class, 'completeRemoval'])->name('integration-inbox.complete-removal');

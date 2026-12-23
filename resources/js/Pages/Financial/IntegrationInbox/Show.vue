@@ -4,6 +4,7 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import { ArrowLeft, Check, ExternalLink, FileText, RefreshCw, X } from 'lucide-vue-next';
 import AppShell from '@/Layouts/AppShell.vue';
 import ConfirmModal from '@/Components/ConfirmModal.vue';
+import SearchSelect, { type SearchSelectOption } from '@/Components/SearchSelect.vue';
 import StatusPill from '@/Components/StatusPill.vue';
 import type { PillTone } from '@/types/fiscal';
 
@@ -38,7 +39,7 @@ interface InboxDetail {
     resolved_at: string | null;
     acknowledger_name: string | null;
     acknowledged_at: string | null;
-    matching_registers: Array<{ value: number; label: string }>;
+    matching_registers: Array<{ value: number; label: string; sublabel?: string }>;
     removal_prefill: Record<string, string | number | null> | null;
     can: {
         conciliate_checklist: boolean;
@@ -65,7 +66,16 @@ const showRejectModal = ref(false);
 const showAckModal = ref(false);
 
 const checklistDecision = ref(props.item.register_status === 'analysis' ? 'keep' : 'deliver');
-const checklistRegisterId = ref<number | string>(props.item.register_id ?? props.item.matching_registers[0]?.value ?? '');
+const checklistRegisterId = ref<number | string | null>(props.item.register_id ?? props.item.matching_registers[0]?.value ?? null);
+
+function mapRemoteRegisters(data: unknown): SearchSelectOption[] {
+    const payload = data as { items?: Array<{ value: number; label: string; sublabel?: string }> };
+    return (payload?.items ?? []).map((opt) => ({
+        value: opt.value,
+        label: opt.label,
+        sublabel: opt.sublabel,
+    }));
+}
 const cteDecision = ref(props.item.cte_error?.can_review_analysis ? 'acknowledge' : 'manual_review');
 const rejectReason = ref('');
 
@@ -239,10 +249,19 @@ function runPost(url: string, data: Record<string, unknown>, onClose: () => void
                 </label>
             </div>
             <div v-else-if="props.item.status === 'pending' && !props.item.delivery_alert" class="flex flex-col gap-1">
-                <label class="text-[11px] font-semibold">Registro compatível *</label>
-                <select v-model="checklistRegisterId" class="va-input">
-                    <option v-for="opt in props.item.matching_registers" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-                </select>
+                <label class="text-[11px] font-semibold">Registro compatível <span class="text-[var(--accent)]">*</span></label>
+                <SearchSelect
+                    v-model="checklistRegisterId"
+                    :options="props.item.matching_registers"
+                    :remote-url="`/app/financeiro/integracoes/${props.item.id}/registros`"
+                    :remote-mapper="mapRemoteRegisters"
+                    placeholder="Selecione ou pesquise por placa, código ou modelo..."
+                    search-placeholder="Digite a placa, código do veículo ou modelo..."
+                    empty-text="Nenhum registro Copart encontrado."
+                />
+                <small v-if="!props.item.extracted_vehicle_id && !props.item.extracted_vehicle_plate" class="text-[10px] text-[var(--muted)]">
+                    O e-mail não trouxe placa/ID no corpo — pesquise e selecione manualmente o registro Copart correspondente.
+                </small>
             </div>
             <p v-else class="m-0 text-[12px] text-[var(--muted)]">
                 Confirme para registrar sua ciência desta baixa.

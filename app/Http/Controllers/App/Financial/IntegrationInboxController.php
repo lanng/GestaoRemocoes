@@ -13,6 +13,7 @@ use App\Services\MicrosoftGraph\RemovalRequests\RetryRemovalRequestImport;
 use App\Services\MicrosoftGraph\ResolveCteErrorAnalysis;
 use App\Services\MicrosoftGraph\ResolveIntegrationInboxItem;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -91,10 +92,7 @@ class IntegrationInboxController extends Controller
         $integrationInboxItem->load(['register', 'resolver', 'acknowledger']);
 
         $matchingRegisters = $integrationInboxItem->message_type === 'checklist'
-            ? collect(IntegrationInboxItemPresentation::matchingRegisterOptions($integrationInboxItem))
-                ->map(static fn (string $label, int|string $id): array => ['value' => (int) $id, 'label' => $label])
-                ->values()
-                ->all()
+            ? $this->buildRegisterOptions($integrationInboxItem)
             : [];
 
         $canCompleteRemoval = $integrationInboxItem->isRemovalRequest()
@@ -167,6 +165,15 @@ class IntegrationInboxController extends Controller
                     'acknowledge_removal' => $integrationInboxItem->isRemovalRequest() && $integrationInboxItem->requiresAttention(),
                 ],
             ],
+        ]);
+    }
+
+    public function searchRegisters(Request $request, IntegrationInboxItem $integrationInboxItem): JsonResponse
+    {
+        $search = trim((string) $request->query('q', ''));
+
+        return response()->json([
+            'items' => $this->buildRegisterOptions($integrationInboxItem, $search),
         ]);
     }
 
@@ -308,6 +315,64 @@ class IntegrationInboxController extends Controller
         } catch (Throwable $exception) {
             return back()->with('error', $exception->getMessage());
         }
+    }
+
+    /**
+     * @return list<array{value: int, label: string, sublabel: string}>
+     */
+    private function buildRegisterOptions(IntegrationInboxItem $item, string $search = ''): array
+    {
+        $exactIds = array_map('intval', array_keys(IntegrationInboxItemPresentation::matchingRegisterOptions($item)));
+
+        $query = Register::query()->where('company', 'copart');
+
+        if ($exactIds !== [] && $search === '') {
+            $registers = (clone $query)->whereIn('id', $exactIds)->latest('id')->get();
+        } else {
+            $hasExtractedId = filled($item->extracted_vehicle_id);
+            $hasExtractedPlate = filled($item->extracted_vehicle_plate);
+
+            if ($hasExtractedId) {
+                $query->where('vehicle_id', $item->extracted_vehicle_id);
+            }
+
+            if ($hasExtractedPlate) {
+                $normalizedPlate = strtoupper(str_replace('-', '', (string) $item->extracted_vehicle_plate));
+                $query->whereRaw("UPPER(REPLACE(vehicle_plate, '-', '')) = ?", [$normalizedPlate]);
+            }
+
+            if ($search !== '') {
+                $query->where(function (Builder $nested) use ($search): void {
+                    $nested->whereLike('vehicle_plate', "%{$search}%", caseSensitive: false)
+                        ->orWhereLike('vehicle_id', "%{$search}%", caseSensitive: false)
+                        ->orWhereLike('vehicle_model', "%{$search}%", caseSensitive: false);
+                });
+            }
+
+            $registers = $query->latest('id')->limit(25)->get();
+
+            if ($search === '' && ! $hasExtractedId && ! $hasExtractedPlate && preg_match('/\b(\d{5,10})\b/', (string) $item->subject, $matches) === 1) {
+                $subjectMatches = Register::query()
+                    ->where('company', 'copart')
+                    ->where('vehicle_id', $matches[1])
+                    ->latest('id')
+                    ->get();
+
+                if ($subjectMatches->isNotEmpty()) {
+                    $registers = $subjectMatches->concat($registers)->unique('id')->take(25)->values();
+                }
+            }
+        }
+
+        return $registers->map(static fn (Register $register): array => [
+            'value' => $register->id,
+            'label' => "{$register->vehicle_id} · {$register->vehicle_plate}",
+            'sublabel' => trim(implode(' · ', array_filter([
+                $register->vehicle_model,
+                trim(($register->origin_city ?? '').' → '.($register->destination_city ?? ''), ' →'),
+                $register->status?->labelPt(),
+            ]))),
+        ])->values()->all();
     }
 
     /**

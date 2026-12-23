@@ -23,10 +23,12 @@ class ResolveIntegrationInboxItem
 
             $plate = strtoupper(str_replace('-', '', $register->vehicle_plate));
             $isAssociatedRegister = (int) $register->id === (int) $item->register_id;
+            $hasExtractedId = filled($item->extracted_vehicle_id);
+            $hasExtractedPlate = filled($item->extracted_vehicle_plate);
 
             if ($register->company?->value !== 'copart'
-                || (string) $register->vehicle_id !== (string) $item->extracted_vehicle_id
-                || ($plate !== strtoupper((string) $item->extracted_vehicle_plate) && ! $isAssociatedRegister)) {
+                || ($hasExtractedId && (string) $register->vehicle_id !== (string) $item->extracted_vehicle_id)
+                || ($hasExtractedPlate && $plate !== strtoupper((string) $item->extracted_vehicle_plate) && ! $isAssociatedRegister)) {
                 throw new DomainException('O registro selecionado nao corresponde aos dados extraidos.');
             }
 
