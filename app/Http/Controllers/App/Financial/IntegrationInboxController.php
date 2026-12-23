@@ -416,7 +416,12 @@ class IntegrationInboxController extends Controller
             'received_at' => $item->received_at?->timezone('America/Sao_Paulo')->format('d/m/Y H:i'),
             'occurrence' => $occurrence,
             'register_id' => $item->register_id,
+            'register_status' => $item->register?->status?->value,
+            'delivery_alert' => $item->delivery_alert,
             'requires_attention' => $item->requiresAttention(),
+            'can_conciliate_checklist' => $item->message_type === 'checklist'
+                && $item->acknowledged_at === null
+                && ($item->status === 'pending' || $item->delivery_alert !== null),
             'can_dismiss_checklist' => $item->message_type === 'checklist'
                 && $item->status === 'pending'
                 && $item->acknowledged_at === null,

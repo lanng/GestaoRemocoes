@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
+import axios from 'axios';
 import { AlertTriangle, Check, ChevronRight, Clock, Inbox, Search, Trash2 } from 'lucide-vue-next';
 import AppShell from '@/Layouts/AppShell.vue';
 import ConfirmModal from '@/Components/ConfirmModal.vue';
 import KpiCard from '@/Components/KpiCard.vue';
 import PaginationBar from '@/Components/PaginationBar.vue';
+import SearchSelect, { type SearchSelectOption } from '@/Components/SearchSelect.vue';
 import StatusPill from '@/Components/StatusPill.vue';
 import { useDebouncedSearch } from '@/lib/useDebouncedSearch';
 import type { Paginated, PillTone } from '@/types/fiscal';
@@ -24,7 +26,10 @@ interface InboxRow {
     received_at: string | null;
     occurrence: string | null;
     register_id: number | null;
+    register_status: string | null;
+    delivery_alert: string | null;
     requires_attention: boolean;
+    can_conciliate_checklist: boolean;
     can_dismiss_checklist: boolean;
 }
 
@@ -38,7 +43,65 @@ const search = ref(props.filters.search);
 const messageType = ref(props.filters.message_type);
 const alertFilter = ref(props.filters.alert);
 const dismissTarget = ref<InboxRow | null>(null);
+const conciliateTarget = ref<InboxRow | null>(null);
+const conciliateDecision = ref<'deliver' | 'keep'>('deliver');
+const conciliateRegisterId = ref<number | string | null>(null);
+const conciliateRegisterOptions = ref<SearchSelectOption[]>([]);
+const loadingRegisters = ref(false);
 const busy = ref(false);
+
+function mapRemoteRegisters(data: unknown): SearchSelectOption[] {
+    const payload = data as { items?: Array<{ value: number; label: string; sublabel?: string }> };
+    return (payload?.items ?? []).map((opt) => ({
+        value: opt.value,
+        label: opt.label,
+        sublabel: opt.sublabel,
+    }));
+}
+
+async function openConciliateModal(row: InboxRow): Promise<void> {
+    conciliateTarget.value = row;
+    conciliateDecision.value = row.register_status === 'analysis' ? 'keep' : 'deliver';
+    conciliateRegisterId.value = row.register_id ?? null;
+    conciliateRegisterOptions.value = [];
+
+    if (row.status === 'pending' && !row.delivery_alert) {
+        loadingRegisters.value = true;
+        try {
+            const { data } = await axios.get(`/app/financeiro/integracoes/${row.id}/registros`);
+            const options = mapRemoteRegisters(data);
+            conciliateRegisterOptions.value = options;
+            if (!conciliateRegisterId.value && options.length > 0) {
+                conciliateRegisterId.value = options[0].value;
+            }
+        } catch {
+            conciliateRegisterOptions.value = [];
+        } finally {
+            loadingRegisters.value = false;
+        }
+    }
+}
+
+function submitConciliate(): void {
+    if (!conciliateTarget.value) {
+        return;
+    }
+    busy.value = true;
+    router.post(
+        `/app/financeiro/integracoes/${conciliateTarget.value.id}/conciliar-checklist`,
+        {
+            decision: conciliateDecision.value,
+            register_id: conciliateRegisterId.value,
+        },
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                busy.value = false;
+                conciliateTarget.value = null;
+            },
+        },
+    );
+}
 
 function submitDismiss(): void {
     if (!dismissTarget.value) {
@@ -192,6 +255,16 @@ const { cancel: cancelSearch } = useDebouncedSearch(search, () => applyFilters()
                             <td class="px-3.5 py-3" @click.stop>
                                 <div class="flex items-center justify-end gap-1.5">
                                     <button
+                                        v-if="row.can_conciliate_checklist"
+                                        type="button"
+                                        class="va-btn va-btn-good va-btn-sm"
+                                        title="Conciliar baixa de entrega"
+                                        @click="openConciliateModal(row)"
+                                    >
+                                        <Check class="h-3.5 w-3.5" />
+                                        <span>Conciliar</span>
+                                    </button>
+                                    <button
                                         v-if="row.can_dismiss_checklist"
                                         type="button"
                                         class="va-btn va-btn-danger va-btn-sm"
@@ -221,6 +294,53 @@ const { cancel: cancelSearch } = useDebouncedSearch(search, () => applyFilters()
 
             <PaginationBar :meta="props.items" item-label="integrações" />
         </div>
+
+        <ConfirmModal
+            :open="conciliateTarget !== null"
+            eyebrow="Checklist digital"
+            :title="`Conciliar baixa · #${conciliateTarget?.id ?? ''}`"
+            :subtitle="conciliateTarget?.subject || undefined"
+            confirm-label="Confirmar"
+            confirm-variant="good"
+            :loading="busy"
+            @close="conciliateTarget = null"
+            @confirm="submitConciliate"
+        >
+            <div
+                v-if="conciliateTarget?.status === 'pending' && conciliateTarget?.delivery_alert && conciliateTarget?.register_id"
+                class="flex flex-col gap-2 text-[12px]"
+            >
+                <label class="flex cursor-pointer items-center gap-2 rounded-[8px] border border-[var(--line)] p-2.5">
+                    <input v-model="conciliateDecision" type="radio" value="deliver" class="accent-[var(--accent)]" />
+                    <span>Prosseguir com a baixa (status Entregue)</span>
+                </label>
+                <label class="flex cursor-pointer items-center gap-2 rounded-[8px] border border-[var(--line)] p-2.5">
+                    <input v-model="conciliateDecision" type="radio" value="keep" class="accent-[var(--accent)]" />
+                    <span>Manter status atual (baixa manual pelo escritório)</span>
+                </label>
+            </div>
+            <div v-else-if="conciliateTarget?.status === 'pending' && !conciliateTarget?.delivery_alert" class="flex flex-col gap-1">
+                <label class="text-[11px] font-semibold">Registro compatível <span class="text-[var(--accent)]">*</span></label>
+                <SearchSelect
+                    v-model="conciliateRegisterId"
+                    :options="conciliateRegisterOptions"
+                    :remote-url="conciliateTarget ? `/app/financeiro/integracoes/${conciliateTarget.id}/registros` : undefined"
+                    :remote-mapper="mapRemoteRegisters"
+                    :placeholder="loadingRegisters ? 'Carregando registros...' : 'Selecione ou pesquise por placa, código ou modelo...'"
+                    search-placeholder="Digite a placa, código do veículo ou modelo..."
+                    empty-text="Nenhum registro Copart encontrado."
+                />
+                <small
+                    v-if="!conciliateTarget?.vehicle_id && !conciliateTarget?.vehicle_plate"
+                    class="text-[10px] text-[var(--muted)]"
+                >
+                    O e-mail não trouxe placa/ID no corpo — pesquise e selecione manualmente o registro Copart correspondente.
+                </small>
+            </div>
+            <p v-else class="m-0 text-[12px] text-[var(--muted)]">
+                Confirme para registrar sua ciência desta baixa.
+            </p>
+        </ConfirmModal>
 
         <ConfirmModal
             :open="dismissTarget !== null"
