@@ -3,10 +3,12 @@
 namespace Tests\Feature\Filament;
 
 use App\Enums\PaymentBatchStatusEnum;
+use App\Enums\RegisterStatusEnum;
 use App\Filament\Resources\PaymentBatchResource;
 use App\Filament\Resources\PaymentBatchResource\Pages\ListPaymentBatches;
 use App\Filament\Resources\PaymentBatchResource\Pages\ViewPaymentBatch;
 use App\Filament\Resources\PaymentBatchResource\RelationManagers\ItemsRelationManager;
+use App\Models\CteDocument;
 use App\Models\PaymentBatch;
 use App\Models\PaymentBatchItem;
 use App\Models\Register;
@@ -131,6 +133,52 @@ class PaymentBatchResourceTest extends TestCase
         Livewire::test(ItemsRelationManager::class, [
             'ownerRecord' => $batch,
             'pageClass' => ViewPaymentBatch::class,
-        ])->assertTableActionHidden('remove', $item);
+        ])
+            ->assertTableActionHidden('remove', $item)
+            ->assertTableActionHidden('addItems');
+    }
+
+    public function test_eligible_plates_can_be_added_to_a_pending_payment_batch_from_filament(): void
+    {
+        $batch = PaymentBatch::factory()->create([
+            'status' => PaymentBatchStatusEnum::PENDING,
+            'total_amount' => '100.00',
+        ]);
+        $existing = Register::factory()->create(['status' => RegisterStatusEnum::DELIVERED]);
+        PaymentBatchItem::factory()->create([
+            'payment_batch_id' => $batch->id,
+            'register_id' => $existing->id,
+            'amount' => '100.00',
+        ]);
+
+        $eligible = Register::factory()->create([
+            'company' => 'copart',
+            'status' => RegisterStatusEnum::DELIVERED,
+            'vehicle_plate' => 'FIL1A23',
+            'value' => '325.00',
+            'delivery_confirmed_at' => now(),
+        ]);
+        CteDocument::factory()->authorized()->create([
+            'register_id' => $eligible->id,
+            'cte_number' => '8101',
+        ]);
+
+        Livewire::test(ItemsRelationManager::class, [
+            'ownerRecord' => $batch,
+            'pageClass' => ViewPaymentBatch::class,
+        ])
+            ->assertTableActionVisible('addItems')
+            ->callTableAction('addItems', data: [
+                'register_ids' => [$eligible->id],
+            ])
+            ->assertHasNoTableActionErrors();
+
+        $this->assertSame('425.00', $batch->refresh()->total_amount);
+        $this->assertDatabaseHas('payment_batch_items', [
+            'payment_batch_id' => $batch->id,
+            'register_id' => $eligible->id,
+            'vehicle_plate' => 'FIL1A23',
+            'cte_number' => '8101',
+        ]);
     }
 }

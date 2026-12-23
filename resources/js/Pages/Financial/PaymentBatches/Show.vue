@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ArrowLeft, Check, Eye, MinusCircle } from 'lucide-vue-next';
+import axios from 'axios';
+import { ArrowLeft, Check, Eye, MinusCircle, Plus } from 'lucide-vue-next';
 import AppShell from '@/Layouts/AppShell.vue';
 import ConfirmModal from '@/Components/ConfirmModal.vue';
 import StatusPill from '@/Components/StatusPill.vue';
 import { formatBRL } from '@/lib/format';
+import { useDebouncedSearch } from '@/lib/useDebouncedSearch';
 import type { PillTone } from '@/types/fiscal';
 
 interface BatchItem {
@@ -16,6 +18,17 @@ interface BatchItem {
     cte_number: string | null;
     delivery_confirmed_at: string | null;
     can_remove: boolean;
+}
+
+interface EligibleRegister {
+    id: number;
+    vehicle_plate: string;
+    vehicle_id: string | null;
+    cte_number: string | null;
+    amount: number;
+    delivery_confirmed_at: string | null;
+    label: string;
+    sublabel: string;
 }
 
 interface BatchDetail {
@@ -31,6 +44,7 @@ interface BatchDetail {
     confirmed_by: string | null;
     outlook_sync_error: string | null;
     can_confirm: boolean;
+    can_add_items: boolean;
     items: BatchItem[];
 }
 
@@ -39,8 +53,68 @@ const props = defineProps<{
 }>();
 
 const showConfirmModal = ref(false);
+const showAddItemsModal = ref(false);
+const addItemsSearch = ref('');
+const eligibleRegisters = ref<EligibleRegister[]>([]);
+const selectedRegisterIds = ref<number[]>([]);
+const loadingEligible = ref(false);
 const removeTarget = ref<BatchItem | null>(null);
 const busy = ref(false);
+
+async function openAddItemsModal(): Promise<void> {
+    showAddItemsModal.value = true;
+    selectedRegisterIds.value = [];
+    addItemsSearch.value = '';
+    await fetchEligibleRegisters();
+}
+
+async function fetchEligibleRegisters(): Promise<void> {
+    cancelEligibleSearch();
+    loadingEligible.value = true;
+    try {
+        const { data } = await axios.get(`/app/financeiro/pagamentos/${props.batch.id}/registros-elegiveis`, {
+            params: { q: addItemsSearch.value },
+        });
+        eligibleRegisters.value = data.items ?? [];
+    } catch {
+        eligibleRegisters.value = [];
+    } finally {
+        loadingEligible.value = false;
+    }
+}
+
+const { cancel: cancelEligibleSearch } = useDebouncedSearch(addItemsSearch, () => {
+    if (showAddItemsModal.value) {
+        void fetchEligibleRegisters();
+    }
+});
+
+function toggleEligibleRegister(id: number): void {
+    const idx = selectedRegisterIds.value.indexOf(id);
+    if (idx >= 0) {
+        selectedRegisterIds.value.splice(idx, 1);
+    } else {
+        selectedRegisterIds.value.push(id);
+    }
+}
+
+function submitAddItems(): void {
+    if (selectedRegisterIds.value.length === 0) {
+        return;
+    }
+    busy.value = true;
+    router.post(
+        `/app/financeiro/pagamentos/${props.batch.id}/itens`,
+        { register_ids: selectedRegisterIds.value },
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                busy.value = false;
+                showAddItemsModal.value = false;
+            },
+        },
+    );
+}
 
 function submitConfirm(): void {
     busy.value = true;
@@ -97,6 +171,10 @@ function submitRemove(): void {
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
+                <button v-if="props.batch.can_add_items" type="button" class="va-btn" @click="openAddItemsModal">
+                    <Plus class="h-3.5 w-3.5" />
+                    <span>Adicionar placas</span>
+                </button>
                 <button v-if="props.batch.can_confirm" type="button" class="va-btn va-btn-good" @click="showConfirmModal = true">
                     <Check class="h-3.5 w-3.5" />
                     <span>Confirmar pagamento</span>
@@ -194,5 +272,63 @@ function submitRemove(): void {
             @close="removeTarget = null"
             @confirm="submitRemove"
         />
+
+        <ConfirmModal
+            :open="showAddItemsModal"
+            eyebrow="Inclusão manual"
+            :title="`Adicionar placas ao Lote #${props.batch.id}`"
+            subtitle="Apenas registros da Copart já entregues, com CT-e autorizado emitido e fora de outros lotes podem ser selecionados."
+            :confirm-label="`Adicionar (${selectedRegisterIds.length})`"
+            confirm-variant="primary"
+            :loading="busy"
+            max-width="md"
+            @close="showAddItemsModal = false"
+            @confirm="submitAddItems"
+        >
+            <div class="flex flex-col gap-2.5">
+                <div class="flex gap-1.5">
+                    <input
+                        v-model="addItemsSearch"
+                        type="text"
+                        placeholder="Buscar por placa, número do CT-e, ID ou código do veículo..."
+                        class="va-input text-[11px]"
+                        @keyup.enter="fetchEligibleRegisters"
+                    />
+                    <button type="button" class="va-btn va-btn-sm shrink-0" :disabled="loadingEligible" @click="fetchEligibleRegisters">
+                        Buscar
+                    </button>
+                </div>
+                <div class="max-h-[260px] overflow-y-auto rounded-[8px] border border-[var(--line)] bg-[var(--bg)] p-1.5">
+                    <label
+                        v-for="reg in eligibleRegisters"
+                        :key="reg.id"
+                        class="flex cursor-pointer items-start justify-between gap-3 rounded-[6px] px-2 py-1.5 text-[11px] hover:bg-[var(--surface)]"
+                    >
+                        <div class="flex min-w-0 items-start gap-2">
+                            <input
+                                type="checkbox"
+                                :checked="selectedRegisterIds.includes(reg.id)"
+                                class="mt-0.5 accent-[var(--accent)]"
+                                @change="toggleEligibleRegister(reg.id)"
+                            />
+                            <div class="min-w-0">
+                                <b class="mono block text-[11px]">{{ reg.label }}</b>
+                                <small class="block truncate text-[10px] text-[var(--muted)]">{{ reg.sublabel }}</small>
+                            </div>
+                        </div>
+                        <div class="shrink-0 text-right">
+                            <b class="mono block text-[11px] text-[var(--accent)]">{{ formatBRL(reg.amount) }}</b>
+                            <small class="mono block text-[10px] text-[var(--muted)]">{{ reg.delivery_confirmed_at || '—' }}</small>
+                        </div>
+                    </label>
+                    <div v-if="loadingEligible" class="py-4 text-center text-[11px] text-[var(--muted)]">
+                        Buscando placas elegíveis...
+                    </div>
+                    <div v-else-if="eligibleRegisters.length === 0" class="py-4 text-center text-[11px] text-[var(--muted)]">
+                        Nenhuma placa elegível encontrada.
+                    </div>
+                </div>
+            </div>
+        </ConfirmModal>
     </AppShell>
 </template>

@@ -147,6 +147,8 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/pagamentos', [PaymentBatchController::class, 'index'])->name('payment-batches.index');
             Route::post('/pagamentos/gerar-pendentes', [PaymentBatchController::class, 'generatePending'])->name('payment-batches.generate');
             Route::get('/pagamentos/{paymentBatch}', [PaymentBatchController::class, 'show'])->name('payment-batches.show');
+            Route::get('/pagamentos/{paymentBatch}/registros-elegiveis', [PaymentBatchController::class, 'searchEligibleRegisters'])->name('payment-batches.eligible-registers');
+            Route::post('/pagamentos/{paymentBatch}/itens', [PaymentBatchController::class, 'addItems'])->name('payment-batches.add-items');
             Route::post('/pagamentos/{paymentBatch}/confirmar', [PaymentBatchController::class, 'confirm'])->name('payment-batches.confirm');
             Route::delete('/pagamentos/{paymentBatch}/itens/{item}', [PaymentBatchController::class, 'removeItem'])->name('payment-batches.remove-item');
 

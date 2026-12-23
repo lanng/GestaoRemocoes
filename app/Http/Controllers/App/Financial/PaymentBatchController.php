@@ -4,13 +4,18 @@ namespace App\Http\Controllers\App\Financial;
 
 use App\Enums\PaymentBatchStatusEnum;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\App\Financial\AddPaymentBatchItemsRequest;
 use App\Models\PaymentBatch;
 use App\Models\PaymentBatchItem;
+use App\Models\Register;
+use App\Services\Payments\AddPaymentBatchItems;
 use App\Services\Payments\ConfirmPaymentBatch;
 use App\Services\Payments\GeneratePendingPaymentBatches;
 use App\Services\Payments\RemovePaymentBatchItem;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
@@ -79,6 +84,7 @@ class PaymentBatchController extends Controller
                 'confirmed_by' => $paymentBatch->confirmer?->name,
                 'outlook_sync_error' => $paymentBatch->outlook_sync_error,
                 'can_confirm' => $paymentBatch->status === PaymentBatchStatusEnum::PENDING,
+                'can_add_items' => $paymentBatch->status === PaymentBatchStatusEnum::PENDING,
                 'items' => $paymentBatch->items->map(static fn (PaymentBatchItem $item): array => [
                     'id' => $item->id,
                     'register_id' => $item->register_id,
@@ -128,6 +134,55 @@ class PaymentBatchController extends Controller
             $remover->handle($item);
 
             return back()->with('success', 'Item retirado do lote. O registro entrará na próxima geração.');
+        } catch (Throwable $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+    }
+
+    public function searchEligibleRegisters(
+        Request $request,
+        PaymentBatch $paymentBatch,
+        AddPaymentBatchItems $adder,
+    ): JsonResponse {
+        if ($paymentBatch->status !== PaymentBatchStatusEnum::PENDING) {
+            return response()->json(['items' => []]);
+        }
+
+        $search = trim((string) $request->query('q', ''));
+
+        $registers = $adder->eligibleRegistersQuery($search)
+            ->orderByDesc('delivery_confirmed_at')
+            ->orderByDesc('id')
+            ->limit(30)
+            ->get();
+
+        return response()->json([
+            'items' => $registers->map(static fn (Register $register): array => [
+                'id' => $register->id,
+                'vehicle_plate' => $register->vehicle_plate,
+                'vehicle_id' => $register->vehicle_id,
+                'cte_number' => $register->latestAuthorizedCteDocument?->cte_number,
+                'amount' => (float) ($register->value ?? 0),
+                'delivery_confirmed_at' => $register->delivery_confirmed_at?->timezone('America/Sao_Paulo')->format('d/m/Y H:i'),
+                'label' => trim("{$register->vehicle_plate} · CT-e {$register->latestAuthorizedCteDocument?->cte_number}"),
+                'sublabel' => trim("#{$register->id} · {$register->vehicle_model} · {$register->origin_city} → {$register->destination_city}"),
+            ])->values(),
+        ]);
+    }
+
+    public function addItems(
+        AddPaymentBatchItemsRequest $request,
+        PaymentBatch $paymentBatch,
+        AddPaymentBatchItems $adder,
+    ): RedirectResponse {
+        try {
+            $registerIds = $request->validated('register_ids');
+            $adder->handle($paymentBatch, $registerIds);
+            $count = count($registerIds);
+
+            return back()->with('success', "{$count} placa(s) adicionada(s) ao lote.");
+        } catch (ValidationException $exception) {
+            return back()->with('error', collect($exception->errors())->flatten()->implode(' '));
         } catch (Throwable $exception) {
             return back()->with('error', $exception->getMessage());
         }
