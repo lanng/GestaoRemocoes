@@ -274,8 +274,8 @@ class RegisterController extends Controller
             ],
             'status_options' => $this->statusOptions(),
             'condition_options' => array_keys(RegisterResource::VEHICLE_CONDITION_OPTIONS),
-            'origin_cities' => RegisterResource::spreadsheetOriginCityFilterOptions(),
-            'destination_cities' => RegisterResource::spreadsheetDestinationCityFilterOptions(),
+            'origin_cities' => $this->cityFilterOptions('origin_city', $status, $originCities),
+            'destination_cities' => $this->cityFilterOptions('destination_city', $status, $destinationCities),
             'tow_yards' => RegisterResource::spreadsheetTowYardFilterOptions(),
             'color_filter_choices' => $colorFilterChoices,
             'color_choices' => [
@@ -837,6 +837,32 @@ class RegisterController extends Controller
         }
 
         return count($plates) >= 2 ? array_values(array_unique($plates)) : null;
+    }
+
+    /**
+     * @param  array<int, string>  $selected
+     * @return array<int, string>
+     */
+    private function cityFilterOptions(string $column, string $status, array $selected = []): array
+    {
+        $query = Register::query()
+            ->whereNotNull($column)
+            ->where($column, '!=', '');
+
+        if ($status !== '' && RegisterStatusEnum::tryFrom($status) !== null) {
+            $query->where('status', $status);
+        } else {
+            $query->whereIn('status', self::OPERATIONAL_FILTER_STATUSES);
+        }
+
+        $cities = $query->distinct()->orderBy($column)->pluck($column)->all();
+
+        if ($selected !== []) {
+            $cities = array_values(array_unique([...$cities, ...$selected]));
+            sort($cities, SORT_NATURAL | SORT_FLAG_CASE);
+        }
+
+        return $cities;
     }
 
     private function validDateFilter(mixed $value): ?string

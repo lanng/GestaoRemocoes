@@ -184,4 +184,58 @@ class RegisterPagesTest extends TestCase
                 ->where('registers.data.0.vehicle_plate', 'RED1A11')
             );
     }
+
+    public function test_city_filter_options_only_include_operational_statuses_by_default(): void
+    {
+        $user = User::factory()->create();
+
+        Register::factory()->create([
+            'origin_city' => 'ADAMANTINA',
+            'destination_city' => 'ITAQUAQUECETUBA',
+            'status' => RegisterStatusEnum::PENDING,
+        ]);
+        Register::factory()->create([
+            'origin_city' => 'BAURU',
+            'destination_city' => 'OSASCO',
+            'status' => RegisterStatusEnum::COLLECTED,
+        ]);
+        Register::factory()->create([
+            'origin_city' => 'ASSIS',
+            'destination_city' => 'CACAPAVA',
+            'status' => RegisterStatusEnum::AVAILABLE,
+        ]);
+        Register::factory()->create([
+            'origin_city' => 'MARILIA',
+            'destination_city' => 'GUARULHOS',
+            'status' => RegisterStatusEnum::PENDING_DAILY_RATES,
+        ]);
+        Register::factory()->create([
+            'origin_city' => 'CIDADE ENTREGUE',
+            'destination_city' => 'DESTINO ENTREGUE',
+            'status' => RegisterStatusEnum::DELIVERED,
+        ]);
+        Register::factory()->create([
+            'origin_city' => 'CIDADE PAGA',
+            'destination_city' => 'DESTINO PAGO',
+            'status' => RegisterStatusEnum::PAID,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('app.operations.registers.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Operations/Registers/Index')
+                ->where('origin_cities', ['ADAMANTINA', 'ASSIS', 'BAURU', 'MARILIA'])
+                ->where('destination_cities', ['CACAPAVA', 'GUARULHOS', 'ITAQUAQUECETUBA', 'OSASCO'])
+            );
+
+        $this->actingAs($user)
+            ->get(route('app.operations.registers.index', ['status' => RegisterStatusEnum::DELIVERED->value]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Operations/Registers/Index')
+                ->where('origin_cities', ['CIDADE ENTREGUE'])
+                ->where('destination_cities', ['DESTINO ENTREGUE'])
+            );
+    }
 }
